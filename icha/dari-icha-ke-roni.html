@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Untuk Kamu 💙</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Segoe UI,Arial,sans-serif}
+body{background:linear-gradient(135deg,#0f4c81,#3f88c5,#7ec8ff);min-height:100vh;display:flex;justify-content:center;align-items:center;overflow:hidden}
+.card{width:90%;max-width:430px;background:rgba(255,255,255,.12);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.2);border-radius:24px;padding:28px;color:#fff;text-align:center;box-shadow:0 15px 40px rgba(0,0,0,.25)}
+h1{margin-bottom:16px}
+p{line-height:1.8;margin:14px 0}
+button{margin-top:18px;padding:12px 28px;border:none;border-radius:999px;background:#fff;color:#0f4c81;font-size:16px;cursor:pointer}
+#pesan{display:none;margin-top:20px}
+.heart{position:absolute;animation:fall linear infinite;opacity:.75}
+@keyframes fall{from{transform:translateY(-100px)}to{transform:translateY(110vh)}}
+</style>
+</head>
+<body>
+<div class="card">
+<h1>💙 Untuk Kamu</h1>
+<p>Aku tahu kamu sedang berjuang. Dan aku bangga melihat semua usahamu.</p>
+<button onclick="document.getElementById('pesan').style.display='block'">Buka Pesanku</button>
+<div id="pesan">
+<p>Aku tidak pernah marah karena kamu sibuk. Yang kadang membuatku sedih adalah ketika kita sama-sama lelah, sampai lupa menikmati hubungan ini.</p>
+<p>Aku tidak meminta waktumu setiap saat. Aku hanya berharap, di sela semua kesibukanmu, masih ada sedikit ruang yang kamu simpan khusus untuk kita.</p>
+<p>Aku ingin suatu hari nanti kita bukan hanya saling mencintai, tapi juga mengejar mimpi yang sama, berjalan menuju tujuan yang sama, dan pulang ke tempat yang sama.</p>
+<p><b>Sejauh apa pun jaraknya, hatiku selalu menemukan jalan untuk pulang kepadamu. 💙</b></p>
+</div>
+</div>
+<script>
+for(let i=0;i<40;i++){
+ let h=document.createElement("div");
+ h.className="heart";
+ h.innerHTML="💙";
+ h.style.left=Math.random()*100+"vw";
+ h.style.fontSize=(12+Math.random()*18)+"px";
+ h.style.animationDuration=(6+Math.random()*5)+"s";
+ h.style.animationDelay=(Math.random()*5)+"s";
+ document.body.appendChild(h);
+}
+</script>
+</body>
+</html>
