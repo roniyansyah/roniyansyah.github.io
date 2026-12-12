@@ -166,3 +166,56 @@ footer { margin-top: 40px; opacity: 0.6; font-size: 0.8rem; }
         width: 100%; /* Benar-benar full di dalam kartu */
     }
 }
+		  .tombol-rahasia {
+			display: inline-block;
+			background-color: #ff4d6d;
+			color: white;
+			padding: 12px 24px;
+			text-decoration: none;
+			border-radius: 25px;
+			font-weight: bold;
+			font-family: sans-serif;
+			box-shadow: 0 4px 10px rgba(255, 77, 109, 0.3);
+			
+			/* Membuat tombol tidak terlihat saat diam, tapi tetap bisa diklik */
+			opacity: 0; 
+			transition: opacity 0.3s ease, transform 0.2s ease; /* Animasi halus saat muncul */
+			cursor: pointer; /* Mengubah kursor jadi ikon tangan saat diarahkan ke area tombol */
+		  }
+
+		  /* Menyala tetap saat mouse berada di atasnya (:hover) atau disentuh di HP (:active) */
+		  .tombol-rahasia:hover,
+		  .tombol-rahasia:active,
+		  .tombol-rahasia:focus {
+			opacity: 1;
+			transform: scale(1.03); /* Sedikit membesar agar terasa interaktif (opsional) */
+		  }
+		  
+		  .tombol-back {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  z-index: 999;
+  background-color: rgba(255, 77, 109, 0.85);
+  backdrop-filter: blur(8px);
+  color: white;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-family: 'Poppins', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+
+  /* Tidak terlihat saat diam, tetapi tetap bisa diklik/disentuh */
+  opacity: 0;
+  transition: opacity 0.3s ease, background-color 0.25s ease, transform 0.2s ease;
+}
+
+.tombol-back:hover,
+.tombol-back:active,
+.tombol-back:focus {
+  opacity: 1;
+  background-color: rgba(255, 77, 109, 0.95);
+  transform: translateY(-2px);
+}

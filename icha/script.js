@@ -90,3 +90,22 @@ function startConfetti() {
         confetti({ ...defaults, particleCount, origin: { x: Math.random(), y: Math.random() - 0.2 } });
     }, 250);
 }
+
+function closeGift() {
+    const opening = document.getElementById('opening');
+    const mainContent = document.getElementById('mainContent');
+    const music = document.getElementById('music');
+
+    if (mainContent) {
+      mainContent.classList.add('hidden');
+    }
+    if (opening) {
+      opening.classList.remove('hidden');
+      opening.style.display = '';
+    }
+    if (music) {
+      music.pause();
+      music.currentTime = 0;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
