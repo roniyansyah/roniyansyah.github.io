@@ -3,41 +3,460 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Untuk Kamu 💙</title>
+<title>Hadiah Untuk Kamu 💙</title>
 <style>
-*{margin:0;padding:0;box-sizing:border-box;font-family:Segoe UI,Arial,sans-serif}
-body{background:linear-gradient(135deg,#0f4c81,#3f88c5,#7ec8ff);min-height:100vh;display:flex;justify-content:center;align-items:center;overflow:hidden}
-.card{width:90%;max-width:430px;background:rgba(255,255,255,.12);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.2);border-radius:24px;padding:28px;color:#fff;text-align:center;box-shadow:0 15px 40px rgba(0,0,0,.25)}
-h1{margin-bottom:16px}
-p{line-height:1.8;margin:14px 0}
-button{margin-top:18px;padding:12px 28px;border:none;border-radius:999px;background:#fff;color:#0f4c81;font-size:16px;cursor:pointer}
-#pesan{display:none;margin-top:20px}
-.heart{position:absolute;animation:fall linear infinite;opacity:.75}
-@keyframes fall{from{transform:translateY(-100px)}to{transform:translateY(110vh)}}
+*{
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+  font-family:'Segoe UI',Arial,sans-serif;
+}
+
+body{
+  background:radial-gradient(circle at top left,#2b7bbb,#0f4c81 55%,#092c4d);
+  min-height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  overflow-x:hidden;
+  overflow-y:auto;
+  padding:28px 16px;
+  position:relative;
+}
+
+/* --- HADIAH LOVE 3D --- */
+.gift-stage{
+  position:relative;
+  z-index:3;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  color:#fff;
+  cursor:pointer;
+  user-select:none;
+  transition:opacity .55s ease, transform .55s ease;
+}
+
+.gift-stage.sembunyi{
+  opacity:0;
+  transform:scale(.82) translateY(-16px);
+  pointer-events:none;
+  position:absolute;
+}
+
+.love-3d-wrapper{
+  perspective:900px;
+  margin-bottom:22px;
+}
+
+.love-3d{
+  position:relative;
+  width:130px;
+  height:130px;
+  transform-style:preserve-3d;
+  animation:mengambang3D 3.4s ease-in-out infinite;
+  transition:transform .35s ease, filter .35s ease;
+  filter:drop-shadow(0 18px 30px rgba(0,0,0,.38)) drop-shadow(0 0 22px rgba(126,200,255,.45));
+}
+
+.gift-stage:hover .love-3d{
+  transform:scale(1.08) rotateY(14deg);
+  filter:drop-shadow(0 24px 36px rgba(0,0,0,.45)) drop-shadow(0 0 32px rgba(160,224,255,.75));
+}
+
+.gift-stage:active .love-3d{
+  transform:scale(.95);
+}
+
+/* Lapisan kedalaman 3D agar terasa tebal seperti kado/patung love */
+.love-layer{
+  position:absolute;
+  inset:0;
+  transform-style:preserve-3d;
+}
+
+.love-shape{
+  position:relative;
+  width:130px;
+  height:130px;
+}
+
+.love-shape::before,
+.love-shape::after{
+  content:"";
+  position:absolute;
+  top:14px;
+  width:67px;
+  height:105px;
+  border-radius:67px 67px 0 0;
+}
+
+.love-shape::before{
+  left:65px;
+  transform:rotate(-45deg);
+  transform-origin:0 100%;
+}
+
+.love-shape::after{
+  left:0;
+  transform:rotate(45deg);
+  transform-origin:100% 100%;
+}
+
+/* Sisi belakang (kedalaman 3D) */
+.love-back .love-shape::before,
+.love-back .love-shape::after{
+  background:linear-gradient(145deg,#0b3963,#175891);
+  transform:translateZ(-18px) var(--rot);
+}
+.love-back .love-shape::before{ --rot:rotate(-45deg); }
+.love-back .love-shape::after{ --rot:rotate(45deg); }
+
+/* Sisi tengah (tebal kado) */
+.love-mid .love-shape::before,
+.love-mid .love-shape::after{
+  background:linear-gradient(145deg,#1d6bb0,#2d89d8);
+  transform:translateZ(-9px) var(--rot);
+}
+.love-mid .love-shape::before{ --rot:rotate(-45deg); }
+.love-mid .love-shape::after{ --rot:rotate(45deg); }
+
+/* Sisi depan (mengkilap) */
+.love-front .love-shape::before,
+.love-front .love-shape::after{
+  background:linear-gradient(150deg,#a8dcff 0%,#4da3ea 45%,#185c96 100%);
+  box-shadow:inset 0 2px 8px rgba(255,255,255,.55);
+  transform:translateZ(0px) var(--rot);
+}
+.love-front .love-shape::before{ --rot:rotate(-45deg); }
+.love-front .love-shape::after{ --rot:rotate(45deg); }
+
+/* Pita kado halus di atas Love 3D */
+.ribbon-v{
+  position:absolute;
+  top:10px;
+  left:50%;
+  transform:translateX(-50%) translateZ(4px);
+  width:16px;
+  height:104px;
+  background:linear-gradient(90deg,rgba(255,255,255,.35),rgba(255,255,255,.9),rgba(255,255,255,.35));
+  border-radius:8px;
+  pointer-events:none;
+}
+
+.ribbon-bow{
+  position:absolute;
+  top:-4px;
+  left:50%;
+  transform:translateX(-50%) translateZ(8px);
+  width:46px;
+  height:18px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  pointer-events:none;
+}
+
+.ribbon-bow span{
+  width:20px;
+  height:16px;
+  border:3px solid rgba(255,255,255,.88);
+  border-radius:50% 50% 0 50%;
+  background:rgba(255,255,255,.22);
+}
+
+.ribbon-bow span:last-child{
+  border-radius:50% 50% 50% 0;
+}
+
+@keyframes mengambang3D{
+  0%,100%{
+    transform:translateY(0px) rotateY(-14deg) rotateX(6deg);
+  }
+  50%{
+    transform:translateY(-12px) rotateY(16deg) rotateX(-4deg);
+  }
+}
+
+.gift-title{
+  font-size:1.45rem;
+  font-weight:700;
+  margin-bottom:6px;
+  text-shadow:0 3px 12px rgba(0,0,0,.25);
+}
+
+.gift-hint{
+  font-size:.92rem;
+  color:rgba(255,255,255,.88);
+  background:rgba(255,255,255,.14);
+  border:1px solid rgba(255,255,255,.25);
+  padding:7px 16px;
+  border-radius:999px;
+  backdrop-filter:blur(8px);
+  animation:denyutHint 2.2s ease-in-out infinite;
+}
+
+@keyframes denyutHint{
+  0%,100%{transform:scale(1);opacity:.88}
+  50%{transform:scale(1.04);opacity:1}
+}
+
+/* --- KARTU PESAN --- */
+.card{
+  display:none;
+  width:100%;
+  max-width:440px;
+  background:rgba(255,255,255,.14);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border:1px solid rgba(255,255,255,.28);
+  border-radius:26px;
+  padding:30px 26px;
+  color:#fff;
+  text-align:center;
+  box-shadow:0 20px 50px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.35);
+  position:relative;
+  z-index:2;
+}
+
+.card.aktif{
+  display:block;
+  animation:kartuMasuk .75s cubic-bezier(.22,1,.36,1) forwards;
+}
+
+@keyframes kartuMasuk{
+  0%{
+    opacity:0;
+    transform:translateY(28px) scale(.92);
+  }
+  100%{
+    opacity:1;
+    transform:translateY(0) scale(1);
+  }
+}
+
+h1{
+  font-size:1.75rem;
+  margin-bottom:14px;
+  letter-spacing:.3px;
+  text-shadow:0 2px 10px rgba(0,0,0,.2);
+}
+
+p{
+  line-height:1.8;
+  margin:13px 0;
+  font-size:.98rem;
+  color:rgba(255,255,255,.95);
+}
+
+/* Animasi beruntun untuk isi kartu saat muncul */
+.card.aktif .anim-item{
+  opacity:0;
+  transform:translateY(14px);
+  animation:itemMuncul .6s cubic-bezier(.22,1,.36,1) forwards;
+}
+.card.aktif .anim-item:nth-child(1){animation-delay:.12s}
+.card.aktif .anim-item:nth-child(2){animation-delay:.24s}
+.card.aktif .anim-item:nth-child(3){animation-delay:.36s}
+
+@keyframes itemMuncul{
+  to{
+    opacity:1;
+    transform:translateY(0);
+  }
+}
+
+.btn-group{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:10px;
+  margin-top:18px;
+}
+
+.btn-pesan{
+  padding:11px 24px;
+  border:none;
+  border-radius:999px;
+  background:#fff;
+  color:#0f4c81;
+  font-size:14.5px;
+  font-weight:700;
+  cursor:pointer;
+  box-shadow:0 8px 20px rgba(0,0,0,.2);
+  transition:transform .25s ease,box-shadow .25s ease,background-color .25s ease;
+}
+
+.btn-pesan:hover{
+  transform:translateY(-2px) scale(1.03);
+  box-shadow:0 12px 24px rgba(0,0,0,.28);
+  background:#f2f9ff;
+}
+
+.btn-pesan:active{
+  transform:scale(.98);
+}
+
+.btn-sekunder{
+  background:rgba(255,255,255,.16);
+  color:#fff;
+  border:1px solid rgba(255,255,255,.32);
+  box-shadow:none;
+}
+
+.btn-sekunder:hover{
+  background:rgba(255,255,255,.26);
+}
+
+#pesan{
+  display:none;
+  margin-top:22px;
+  padding-top:18px;
+  border-top:1px solid rgba(255,255,255,.22);
+  text-align:left;
+}
+
+#pesan.muncul{
+  display:block;
+  animation:munculHalus .65s cubic-bezier(.22,1,.36,1) forwards;
+}
+
+#pesan p{
+  opacity:0;
+  transform:translateY(12px);
+}
+
+#pesan.muncul p{
+  animation:itemMuncul .6s cubic-bezier(.22,1,.36,1) forwards;
+}
+#pesan.muncul p:nth-child(1){animation-delay:.08s}
+#pesan.muncul p:nth-child(2){animation-delay:.22s}
+#pesan.muncul p:nth-child(3){animation-delay:.36s}
+#pesan.muncul p:nth-child(4){animation-delay:.5s}
+
+#pesan p:last-child{
+  margin-top:18px;
+  text-align:center;
+  color:#fff;
+}
+
+@keyframes munculHalus{
+  from{opacity:0;transform:translateY(14px)}
+  to{opacity:1;transform:translateY(0)}
+}
+
+/* --- LOVE JATUH KE BAWAH --- */
+.heart{
+  position:fixed;
+  top:-40px;
+  pointer-events:none;
+  z-index:1;
+  animation:fall linear infinite;
+  filter:drop-shadow(0 2px 6px rgba(0,0,0,.15));
+}
+
+@keyframes fall{
+  0%{transform:translateY(-40px) translateX(0) rotate(0deg);opacity:0}
+  15%{opacity:.78}
+  50%{transform:translateY(55vh) translateX(14px) rotate(12deg)}
+  85%{opacity:.78}
+  100%{transform:translateY(110vh) translateX(-14px) rotate(-12deg);opacity:0}
+}
 </style>
 </head>
 <body>
-<div class="card">
-<h1>💙 Untuk Kamu</h1>
-<p>Aku tahu kamu sedang berjuang. Dan aku bangga melihat semua usahamu.</p>
-<button onclick="document.getElementById('pesan').style.display='block'">Buka Pesanku</button>
-<div id="pesan">
-<p>Aku tidak pernah marah karena kamu sibuk. Yang kadang membuatku sedih adalah ketika kita sama-sama lelah, sampai lupa menikmati hubungan ini.</p>
-<p>Aku tidak meminta waktumu setiap saat. Aku hanya berharap, di sela semua kesibukanmu, masih ada sedikit ruang yang kamu simpan khusus untuk kita.</p>
-<p>Aku ingin suatu hari nanti kita bukan hanya saling mencintai, tapi juga mengejar mimpi yang sama, berjalan menuju tujuan yang sama, dan pulang ke tempat yang sama.</p>
-<p><b>Sejauh apa pun jaraknya, hatiku selalu menemukan jalan untuk pulang kepadamu. 💙</b></p>
+
+<!-- TAHAP 1: HADIAH KADO BERBENTUK LOVE 3D -->
+<div class="gift-stage" id="giftStage" onclick="bukaHadiahLove()">
+  <div class="love-3d-wrapper">
+    <div class="love-3d" id="love3d">
+      <div class="love-layer love-back"><div class="love-shape"></div></div>
+      <div class="love-layer love-mid"><div class="love-shape"></div></div>
+      <div class="love-layer love-front"><div class="love-shape"></div></div>
+      <div class="ribbon-v"></div>
+      <div class="ribbon-bow"><span></span><span></span></div>
+    </div>
+  </div>
+  <div class="gift-title">Ada Kado Kecil Untukmu 🎁</div>
+  <div class="gift-hint">Klik Love 3D ini untuk membukanya</div>
 </div>
+
+<!-- TAHAP 2: KARTU PESAN -->
+<div class="card" id="mainCard">
+  <h1 class="anim-item">💙 Untuk Kamu</h1>
+  <p class="anim-item">Aku tahu kamu sedang berjuang. Dan aku bangga melihat semua usahamu.</p>
+
+  <div class="btn-group anim-item">
+    <button type="button" class="btn-pesan" id="tombolPesan" onclick="togglePesan()">Buka Pesanku</button>
+    <button type="button" class="btn-pesan btn-sekunder" onclick="ulangKeLove()">Lihat Kado Love</button>
+  </div>
+
+  <div id="pesan">
+    <p>Aku tidak pernah marah karena kamu sibuk. Yang kadang membuatku sedih adalah ketika kita sama-sama lelah, sampai lupa menikmati hubungan ini.</p>
+    <p>Aku tidak meminta waktumu setiap saat. Aku hanya berharap, di sela semua kesibukanmu, masih ada sedikit ruang yang kamu simpan khusus untuk kita.</p>
+    <p>Aku ingin suatu hari nanti kita bukan hanya saling mencintai, tapi juga mengejar mimpi yang sama, berjalan menuju tujuan yang sama, dan pulang ke tempat yang sama.</p>
+    <p><b>Sejauh apa pun jaraknya, hatiku selalu menemukan jalan untuk pulang kepadamu. 💙</b></p>
+  </div>
 </div>
+
 <script>
-for(let i=0;i<40;i++){
- let h=document.createElement("div");
- h.className="heart";
- h.innerHTML="💙";
- h.style.left=Math.random()*100+"vw";
- h.style.fontSize=(12+Math.random()*18)+"px";
- h.style.animationDuration=(6+Math.random()*5)+"s";
- h.style.animationDelay=(Math.random()*5)+"s";
- document.body.appendChild(h);
+function bukaHadiahLove(){
+  const giftStage = document.getElementById("giftStage");
+  const mainCard = document.getElementById("mainCard");
+  const pesan = document.getElementById("pesan");
+  const tombol = document.getElementById("tombolPesan");
+
+  giftStage.classList.add("sembunyi");
+
+  setTimeout(() => {
+    mainCard.classList.add("aktif");
+    // Otomatis buka isi pesan agar langsung terasa kejutan animasinya
+    pesan.classList.add("muncul");
+    tombol.textContent = "Tutup Pesan";
+  }, 380);
+}
+
+function ulangKeLove(){
+  const giftStage = document.getElementById("giftStage");
+  const mainCard = document.getElementById("mainCard");
+  const pesan = document.getElementById("pesan");
+  const tombol = document.getElementById("tombolPesan");
+
+  mainCard.classList.remove("aktif");
+  pesan.classList.remove("muncul");
+  tombol.textContent = "Buka Pesanku";
+
+  setTimeout(() => {
+    giftStage.classList.remove("sembunyi");
+  }, 150);
+}
+
+function togglePesan(){
+  const pesan = document.getElementById("pesan");
+  const tombol = document.getElementById("tombolPesan");
+  const sedangTerbuka = pesan.classList.contains("muncul");
+
+  if(sedangTerbuka){
+    pesan.classList.remove("muncul");
+    tombol.textContent = "Buka Pesanku";
+  }else{
+    pesan.classList.add("muncul");
+    tombol.textContent = "Tutup Pesan";
+  }
+}
+
+// Hati biru jatuh ke bawah tetap dipertahankan
+for(let i=0;i<36;i++){
+  const h = document.createElement("div");
+  h.className = "heart";
+  h.textContent = "💙";
+  h.style.left = Math.random()*100 + "vw";
+  h.style.fontSize = (13 + Math.random()*16) + "px";
+  h.style.animationDuration = (6.5 + Math.random()*5.5) + "s";
+  h.style.animationDelay = (Math.random()*5) + "s";
+  document.body.appendChild(h);
 }
 </script>
 </body>
