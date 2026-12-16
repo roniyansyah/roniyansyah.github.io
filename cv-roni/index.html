@@ -3,104 +3,98 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Curriculum Vitae - Professional Portfolio</title>
+    <title>My Profile &amp; Portfolio</title>
     <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
 </head>
-<body>
+<body data-page="profile">
 
-    <nav class="nav-desktop">
+    <!-- Banner Notifikasi saat URL memiliki parameter ?data= -->
+    <div id="shared-link-banner" class="shared-banner" hidden aria-live="polite">
+        <div class="shared-banner-inner">
+            <p class="shared-banner-text">
+                <strong>Shared Profile Mode:</strong> Anda sedang melihat data profil dari tautan berbagi.
+            </p>
+            <div class="shared-banner-actions">
+                <button type="button" id="btn-shared-download-txt" class="btn-banner btn-banner-primary">Download .txt</button>
+                <button type="button" id="btn-shared-save-local" class="btn-banner btn-banner-secondary">Simpan ke Perangkat</button>
+                <a href="studio.html" id="btn-shared-open-studio" class="btn-banner btn-banner-outline">Buka di Studio</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Navigasi Desktop -->
+    <nav class="nav-desktop" aria-label="Navigasi Utama">
         <div class="nav-container">
-            <a href="#" class="logo">Portofolio.</a>
-            <ul class="nav-links">
-                <li><a href="#tentang">Tentang</a></li>
-                <li><a href="#pengalaman">Pengalaman</a></li>
-                <li><a href="#pendidikan">Pendidikan</a></li>
-                <li><a href="#keahlian">Keahlian</a></li>
+            <a href="index.html" class="logo" id="nav-brand">Profile.</a>
+            <ul class="nav-links" id="desktop-nav-links">
+                <li><a href="#biodata-section">Biodata</a></li>
+                <li><a href="#profile-sections-container">Profil (11)</a></li>
+                <li><a href="studio.html" class="nav-cta">Studio</a></li>
             </ul>
         </div>
     </nav>
 
-    <div id="mobile-menu" class="mobile-overlay">
-        <ul class="mobile-links">
-            <li><a href="#tentang" onclick="toggleMenu()">Tentang</a></li>
-            <li><a href="#pengalaman" onclick="toggleMenu()">Pengalaman</a></li>
-            <li><a href="#pendidikan" onclick="toggleMenu()">Pendidikan</a></li>
-            <li><a href="#keahlian" onclick="toggleMenu()">Keahlian</a></li>
+    <!-- Overlay Navigasi Mobile -->
+    <div id="mobile-menu" class="mobile-overlay" aria-hidden="true">
+        <ul class="mobile-links" id="mobile-nav-links">
+            <li><a href="#biodata-section" onclick="toggleMenu()">Biodata</a></li>
+            <li><a href="#profile-sections-container" onclick="toggleMenu()">Profil (11)</a></li>
+            <li><a href="studio.html" onclick="toggleMenu()">Buka Studio</a></li>
         </ul>
     </div>
 
     <main class="content-wrapper">
-        
-        <header class="hero-section">
-            <button id="menu-toggle" class="bubble-menu-btn" onclick="toggleMenu()" aria-label="Toggle Menu">
+
+        <!-- Hero Section -->
+        <header class="hero-section" id="profile-hero">
+            <button id="menu-toggle" class="bubble-menu-btn" type="button" onclick="toggleMenu()" aria-label="Toggle Menu" aria-expanded="false">
                 <span class="bar"></span>
                 <span class="bar"></span>
                 <span class="bar"></span>
             </button>
 
-            <div class="hero-container">
+            <div class="hero-container" id="hero-content">
                 <div class="profile-frame">
-                    <div class="avatar-placeholder">Foto</div>
+                    <div class="avatar-placeholder" id="hero-initials">CV</div>
                 </div>
                 <div class="hero-text">
-                    <h1>Nama Lengkap Anda</h1>
-                    <p class="subtitle">Professional Full-Stack Developer</p>
-                    <p class="summary">Seorang software engineer yang berdedikasi tinggi dengan pengalaman membangun aplikasi web yang skalabel, responsif, dan berorientasi pada kenyamanan pengguna.</p>
-                    <a href="CV_NamaKamu.pdf" class="btn-download" download>Unduh CV (PDF)</a>
+                    <h1 id="hero-name">Memuat Profil...</h1>
+                    <p class="subtitle" id="hero-headline"></p>
+                    <p class="summary" id="hero-summary"></p>
+                    <div class="hero-actions">
+                        <a href="studio.html" class="btn-download">Buka Studio (Resume &amp; Cover Letter)</a>
+                        <button type="button" id="btn-hero-export-txt" class="btn-secondary-action">Backup .txt</button>
+                    </div>
                 </div>
             </div>
         </header>
 
-        <section id="tentang" class="section">
-            <h2 class="section-title">Tentang Saya</h2>
-            <p>Saya memiliki keahlian dalam merancang arsitektur frontend modern dan backend yang kokoh. Terbiasa bekerja dalam tim agile dan adaptif terhadap perkembangan teknologi terbaru.</p>
+        <!-- Biodata Terfilter (mengikuti settings.biodataVisibility -> profileResume) -->
+        <section id="biodata-section" class="section">
+            <h2 class="section-title">
+                <span class="section-icon" data-lucide="id-card"></span>
+                <span>Biodata</span>
+            </h2>
+            <div id="profile-biodata" class="biodata-grid"></div>
         </section>
 
-        <section id="pengalaman" class="section">
-            <h2 class="section-title">Pengalaman Kerja</h2>
-            <div class="timeline">
-                <div class="timeline-item">
-                    <h3>Senior Web Developer</h3>
-                    <span class="duration">2024 - Sekarang | PT. Teknologi Maju</span>
-                    <p>Memimpin tim frontend untuk merestrukturisasi platform e-commerce, meningkatkan performa loading halaman hingga 40%.</p>
-                </div>
-                <div class="timeline-item">
-                    <h3>Junior Frontend Developer</h3>
-                    <span class="duration">2022 - 2024 | Startup Inovatif Digital</span>
-                    <p>Mengembangkan antarmuka dashboard analitik menggunakan HTML, CSS, JavaScript, dan framework modern.</p>
-                </div>
-            </div>
-        </section>
-
-        <section id="pendidikan" class="section">
-            <h2 class="section-title">Pendidikan</h2>
-            <div class="timeline">
-                <div class="timeline-item">
-                    <h3>Sarjana Teknik Informatika</h3>
-                    <span class="duration">2018 - 2022 | Universitas Sains & Teknologi</span>
-                    <p>Lulus dengan predikat Pujian (Cum Laude). Aktif dalam organisasi riset pemrograman komputer.</p>
-                </div>
-            </div>
-        </section>
-
-        <section id="keahlian" class="section">
-            <h2 class="section-title">Keahlian</h2>
-            <div class="skills-grid">
-                <span class="skill-tag">HTML5 & CSS3</span>
-                <span class="skill-tag">JavaScript (ES6+)</span>
-                <span class="skill-tag">Responsive Web Design</span>
-                <span class="skill-tag">UI/UX Optimization</span>
-                <span class="skill-tag">Git & GitHub</span>
-                <span class="skill-tag">Node.js</span>
-            </div>
-        </section>
+        <!-- Container Dinamis 11 Kelompok Profil (Bio, Education, Experience, Skill, Achievement, Course & Training, Language, Organization, Project, Interest, Social Media) -->
+        <div id="profile-sections-container" class="profile-sections-stack"></div>
 
     </main>
 
-    <footer class="main-footer">
-        <p>&copy; 2026 Nama Lengkap Anda. Dibuat dengan dedikasi.</p>
+    <footer class="main-footer" id="main-footer">
+        <p id="footer-text">Portable Profile, Resume &amp; Cover Letter Builder</p>
+        <p class="footer-links">
+            <a href="index.html">My Profile</a> &bull;
+            <a href="studio.html">Studio</a> &bull;
+            <a href="./profile.txt" download>Default profile.txt</a>
+        </p>
     </footer>
 
+    <script src="app.js"></script>
     <script src="script.js"></script>
 </body>
 </html>

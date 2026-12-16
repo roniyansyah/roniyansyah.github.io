@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Studio — Profile, Resume &amp; Cover Letter Builder</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body data-page="studio">
+
+    <!-- Banner Notifikasi saat URL memiliki parameter ?data= -->
+    <div id="shared-link-banner" class="shared-banner" hidden aria-live="polite">
+        <div class="shared-banner-inner">
+            <p class="shared-banner-text">
+                <strong>Shared Profile Mode:</strong> Anda membuka data profil dari tautan berbagi.
+            </p>
+            <div class="shared-banner-actions">
+                <button type="button" id="btn-shared-download-txt" class="btn-banner btn-banner-primary">Download .txt</button>
+                <button type="button" id="btn-shared-save-local" class="btn-banner btn-banner-secondary">Simpan ke Perangkat</button>
+                <a href="studio.html" id="btn-shared-open-studio" class="btn-banner btn-banner-outline">Buka di Studio</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Navigasi Desktop -->
+    <nav class="nav-desktop" aria-label="Navigasi Studio">
+        <div class="nav-container">
+            <a href="studio.html" class="logo">Studio.</a>
+            <ul class="nav-links">
+                <li><a href="index.html">My Profile</a></li>
+                <li><a href="#portability-card">Backup &amp; Share</a></li>
+                <li><a href="#settings-card">Settings</a></li>
+                <li><a href="index.html" class="nav-cta">Lihat Profil Publik</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <!-- Overlay Navigasi Mobile -->
+    <div id="mobile-menu" class="mobile-overlay" aria-hidden="true">
+        <ul class="mobile-links">
+            <li><a href="index.html" onclick="toggleMenu()">My Profile</a></li>
+            <li><a href="#portability-card" onclick="toggleMenu()">Backup &amp; Share</a></li>
+            <li><a href="#settings-card" onclick="toggleMenu()">Settings</a></li>
+            <li><a href="studio.html" onclick="toggleMenu()">Studio</a></li>
+        </ul>
+    </div>
+
+    <main id="studio-app" class="content-wrapper">
+
+        <button id="menu-toggle" class="bubble-menu-btn" type="button" onclick="toggleMenu()" aria-label="Toggle Menu" aria-expanded="false">
+            <span class="bar"></span>
+            <span class="bar"></span>
+            <span class="bar"></span>
+        </button>
+
+        <div class="studio-header-bar">
+            <div>
+                <h1>Workspace Studio</h1>
+                <p class="subtitle">Kelola 11 kelompok profil, visibilitas biodata, Resume, dan Cover Letter.</p>
+            </div>
+            <div class="hero-actions">
+                <a href="index.html" class="btn-secondary-action">Kembali ke My Profile</a>
+            </div>
+        </div>
+
+        <!-- Tab Utama Studio -->
+        <div class="studio-main-tabs" role="tablist" aria-label="Mode Workspace">
+            <button type="button" class="studio-tab-btn is-active" data-studio-tab="edit" role="tab">Edit Profil (11 Kelompok)</button>
+            <button type="button" class="studio-tab-btn" data-studio-tab="resume" role="tab">Create Resume</button>
+            <button type="button" class="studio-tab-btn" data-studio-tab="coverLetter" role="tab">Cover Letter</button>
+        </div>
+
+        <!-- PANEL 1: EDIT 11 KELOMPOK + SETTINGS 3 KOLOM + BACKUP/RESTORE & SHARE LINK -->
+        <div data-studio-panel="edit">
+
+            <!-- Editor 11 Kelompok Profil -->
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon" data-lucide="layers"></span>
+                    <span>Data Profil (11 Kelompok)</span>
+                </h2>
+                <div id="studio-group-tabs" class="studio-group-tabs"></div>
+                <div id="studio-group-editor"></div>
+            </section>
+
+            <!-- Global Visibility Settings (Tabel 3 Kolom) -->
+            <section id="settings-card" class="section settings-section">
+                <h2 class="section-title">
+                    <span class="section-icon" data-lucide="sliders-horizontal"></span>
+                    <span>Global Visibility Settings (Biodata)</span>
+                </h2>
+                <p class="group-lead">Atur item biodata mana yang tampil pada <strong>Profile &amp; Resume</strong> dan <strong>Cover Letter</strong>.</p>
+                <div class="settings-table-wrap">
+                    <table class="settings-table">
+                        <thead>
+                            <tr>
+                                <th>Biodata Item</th>
+                                <th class="col-center">Profile &amp; Resume</th>
+                                <th class="col-center">Cover Letter</th>
+                            </tr>
+                        </thead>
+                        <tbody id="settings-biodata-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Manajemen Data: Backup/Restore .txt & Shareable Link -->
+            <section id="portability-card" class="section portability-section">
+                <h2 class="section-title">
+                    <span class="section-icon" data-lucide="database"></span>
+                    <span>Backup / Restore (.txt) &amp; Shareable Link</span>
+                </h2>
+                <div class="portability-grid">
+                    <div class="portability-actions">
+                        <button type="button" id="btn-export-txt" class="btn-primary">Backup ke .txt</button>
+                        <label class="btn-secondary" for="input-import-txt">
+                            Restore dari .txt
+                            <input type="file" id="input-import-txt" accept=".txt,application/json" hidden>
+                        </label>
+                        <button type="button" id="btn-generate-share-link" class="btn-secondary">Generate Shareable Link</button>
+                    </div>
+                    <div class="share-link-box">
+                        <input type="text" id="share-link-output" readonly placeholder="Tautan berbagi (?data=...) akan muncul di sini dan otomatis tersalin...">
+                    </div>
+                </div>
+            </section>
+
+        </div>
+
+        <!-- PANEL 2: CREATE RESUME -->
+        <div data-studio-panel="resume" hidden>
+            <section class="section">
+                <div class="doc-toolbar">
+                    <label>
+                        <strong>Template Resume:</strong>
+                        <select id="resume-template-select">
+                            <option value="clean-modern">Clean Modern</option>
+                            <option value="classic-formal">Classic Formal</option>
+                            <option value="compact">Compact</option>
+                        </select>
+                    </label>
+                    <div class="hero-actions">
+                        <button type="button" id="btn-print-pdf" class="btn-primary">Cetak / Simpan PDF (A4)</button>
+                        <button type="button" id="btn-export-docx" class="btn-secondary">Export DOCX</button>
+                    </div>
+                </div>
+                <div id="resume-preview-area" class="doc-preview"></div>
+            </section>
+        </div>
+
+        <!-- PANEL 3: COVER LETTER -->
+        <div data-studio-panel="coverLetter" hidden>
+            <section id="cover-letter-form-card" class="section">
+                <h2 class="section-title">
+                    <span class="section-icon" data-lucide="file-text"></span>
+                    <span>Detail Surat Lamaran (Cover Letter)</span>
+                </h2>
+                <form id="cover-letter-form" class="studio-form-grid">
+                    <label>Penerima / HRD <input type="text" name="recipient" placeholder="Bapak/Ibu HRD Manager"></label>
+                    <label>Nama Perusahaan <input type="text" name="company" placeholder="PT Teknologi Maju Bersama"></label>
+                    <label>Alamat Perusahaan <input type="text" name="companyAddress" placeholder="Jl. ..."></label>
+                    <label>Posisi Dilamar <input type="text" name="position" placeholder="Frontend Developer"></label>
+                    <label>Tanggal Surat <input type="date" name="date"></label>
+                    <label class="checkbox-inline">
+                        <input type="checkbox" name="includeSignature" checked>
+                        Tampilkan Signature (jika diisi di Bio)
+                    </label>
+                    <label class="full-span">Isi Surat Lamaran <textarea name="body" rows="7"></textarea></label>
+                    <div class="full-span form-actions">
+                        <button type="submit" class="btn-primary">Simpan &amp; Perbarui Cover Letter</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="section">
+                <div class="doc-toolbar">
+                    <label>
+                        <strong>Template Cover Letter:</strong>
+                        <select id="cover-letter-template-select">
+                            <option value="formal-standard">Formal Standard</option>
+                            <option value="modern-clean">Modern Clean</option>
+                        </select>
+                    </label>
+                    <div class="hero-actions">
+                        <button type="button" onclick="window.print()" class="btn-primary">Cetak / Simpan PDF (A4)</button>
+                    </div>
+                </div>
+                <div id="cover-letter-preview-area" class="doc-preview"></div>
+            </section>
+        </div>
+
+    </main>
+
+    <footer class="main-footer">
+        <p>Portable Profile, Resume &amp; Cover Letter Builder — Studio</p>
+        <p class="footer-links">
+            <a href="index.html">My Profile</a> &bull;
+            <a href="studio.html">Studio</a> &bull;
+            <a href="./profile.txt" download>Default profile.txt</a>
+        </p>
+    </footer>
+
+    <script src="app.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
