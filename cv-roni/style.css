@@ -9,7 +9,7 @@
   --bg-subtle: #eef1f5;
   --text-primary: #14181f;
   --text-secondary: #4b5565;
-  --text-muted: #768294;
+  --text-muted: #5b6678;
   --accent: #1d4ed8;
   --accent-hover: #1e40af;
   --accent-soft: #eff6ff;
@@ -40,6 +40,12 @@ html {
   font-size: 16px;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
 body {
   margin: 0;
   padding: 0;
@@ -49,6 +55,32 @@ body {
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 14px;
+  z-index: 2000;
+  background: var(--accent);
+  color: #ffffff;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+  font-size: 0.88rem;
+  text-decoration: none;
+  transition: top 0.15s ease;
+}
+
+.skip-link:focus {
+  top: 12px;
+  outline: 3px solid #ffffff;
 }
 
 a {
@@ -82,8 +114,12 @@ textarea {
   stroke-width: 2;
 }
 
+[data-profile-section] {
+  scroll-margin-top: calc(var(--nav-height) + 16px);
+}
+
 /* ==========================================================================
-   SHARED LINK BANNER (?data=)
+   SHARED LINK & NOTICE BANNERS (NON-STICKY AGAR TIDAK MENUTUPI NAVBAR)
    ========================================================================== */
 
 .shared-banner {
@@ -91,9 +127,13 @@ textarea {
   color: #f8fafc;
   border-bottom: 1px solid #1e293b;
   padding: 10px 16px;
-  position: sticky;
-  top: 0;
-  z-index: 1200;
+}
+
+.notice-banner {
+  background: #fef9c3;
+  color: #422006;
+  border-bottom: 1px solid #fde047;
+  padding: 10px 16px;
 }
 
 .shared-banner-inner {
@@ -121,6 +161,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-height: 36px;
   padding: 6px 12px;
   border-radius: var(--radius-sm);
   font-size: 0.82rem;
@@ -131,7 +172,7 @@ textarea {
 }
 
 .btn-banner-primary {
-  background: #3b82f6;
+  background: #2563eb;
   color: #ffffff;
 }
 
@@ -156,7 +197,7 @@ textarea {
   top: 0;
   z-index: 1000;
   height: var(--nav-height);
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
 }
@@ -217,8 +258,8 @@ textarea {
   justify-content: center;
   align-items: center;
   gap: 5px;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   background: transparent;
   border: 1px solid var(--border);
@@ -271,7 +312,9 @@ textarea {
 }
 
 .mobile-links a {
-  display: block;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   color: var(--text-primary);
@@ -376,6 +419,7 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  min-height: 40px;
   background: var(--accent);
   color: #ffffff;
   border: 1px solid var(--accent);
@@ -398,6 +442,7 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 6px;
+  min-height: 40px;
   background: var(--bg-surface);
   color: var(--text-primary);
   border: 1px solid var(--border-strong);
@@ -485,6 +530,7 @@ textarea {
 
 .collapsible-header {
   width: 100%;
+  min-height: 52px;
   background: var(--bg-surface);
   border: none;
   padding: 16px 20px;
@@ -553,12 +599,14 @@ textarea {
   padding: 16px 20px 20px;
 }
 
-.collapsible-gradient-fade {
+button.collapsible-gradient-fade {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
+  width: 100%;
   height: 68px;
+  border: none;
   background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.96) 68%);
   display: flex;
   align-items: flex-end;
@@ -577,7 +625,7 @@ textarea {
   border: 1px solid var(--border-strong);
   font-size: 0.78rem;
   font-weight: 600;
-  padding: 3px 10px;
+  padding: 4px 12px;
   border-radius: var(--radius-pill);
 }
 
@@ -593,6 +641,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 40px;
   background: var(--accent-soft);
   color: var(--accent);
   border: 1px solid #bfdbfe;
@@ -792,7 +841,7 @@ textarea {
 }
 
 /* ==========================================================================
-   FLOATING ToC (MOBILE SMALL & AUTO-FADE BOTTOM-LEFT + DESKTOP SIDEBAR)
+   FLOATING ToC (MOBILE SMALL & AUTO-FADE BOTTOM-LEFT + WIDE DESKTOP SIDEBAR)
    ========================================================================== */
 
 .floating-toc {
@@ -804,7 +853,7 @@ textarea {
 }
 
 .floating-toc.is-faded:not(.is-open):not(:hover) {
-  opacity: 0.34;
+  opacity: 0.42;
 }
 
 .floating-toc.is-active-scroll,
@@ -828,13 +877,14 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 12px;
+  min-height: 44px;
+  padding: 8px 14px;
   border-radius: var(--radius-pill);
   background: var(--bg-surface);
   color: var(--text-primary);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-md);
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -843,8 +893,8 @@ textarea {
   display: none;
   position: absolute;
   left: 0;
-  bottom: 46px;
-  width: 220px;
+  bottom: 52px;
+  width: 224px;
   max-height: 56vh;
   overflow-y: auto;
   list-style: none;
@@ -864,6 +914,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 38px;
   padding: 7px 10px;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
@@ -892,10 +943,10 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  width: 46px;
+  min-width: 46px;
   height: 46px;
   border-radius: var(--radius-pill);
-  background: #16a34a;
+  background: #15803d;
   color: #ffffff;
   box-shadow: var(--shadow-lg);
   text-decoration: none;
@@ -903,7 +954,7 @@ textarea {
 }
 
 .whatsapp-fab:hover {
-  background: #15803d;
+  background: #166534;
   transform: translateY(-2px);
   text-decoration: none;
 }
@@ -916,7 +967,7 @@ textarea {
 }
 
 /* ==========================================================================
-   PAGINATION MODAL
+   PAGINATION MODAL & TOAST
    ========================================================================== */
 
 .pg-modal-backdrop {
@@ -973,8 +1024,8 @@ textarea {
 }
 
 .pg-modal-close {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--bg-page);
@@ -1007,6 +1058,7 @@ textarea {
 
 .pg-page-btn,
 .pg-nav-btn {
+  min-height: 36px;
   padding: 6px 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
@@ -1020,6 +1072,27 @@ textarea {
 .pg-page-btn.is-active {
   background: var(--accent);
   border-color: var(--accent);
+  color: #ffffff;
+}
+
+.app-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 74px;
+  transform: translateX(-50%);
+  z-index: 1600;
+  max-width: min(92vw, 520px);
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.app-toast.is-error {
+  background: var(--danger);
   color: #ffffff;
 }
 
@@ -1084,6 +1157,7 @@ textarea {
 }
 
 .studio-tab-btn {
+  min-height: 44px;
   padding: 10px 12px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-strong);
@@ -1115,6 +1189,7 @@ textarea {
 
 .studio-mobile-group-picker select {
   width: 100%;
+  min-height: 44px;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
@@ -1178,6 +1253,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 40px;
   padding: 8px 12px;
   background: var(--bg-page);
   border: 1px solid var(--border);
@@ -1216,9 +1292,23 @@ textarea {
 .studio-form-grid label.checkbox-inline {
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  min-height: 44px;
   color: var(--text-primary);
   cursor: pointer;
+}
+
+.studio-form-grid input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .sub-form-box {
@@ -1274,6 +1364,7 @@ textarea {
 }
 
 .btn-mini {
+  min-height: 36px;
   padding: 5px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
@@ -1323,7 +1414,8 @@ textarea {
 }
 
 .pagination-setting-box input {
-  width: 90px;
+  width: 96px;
+  min-height: 40px;
   padding: 7px 10px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
@@ -1333,6 +1425,16 @@ textarea {
   margin: 0 0 12px;
   font-size: 0.85rem;
   color: var(--text-secondary);
+}
+
+.privacy-alert-text {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1px solid #bfdbfe;
+  color: var(--text-primary);
+  font-size: 0.82rem;
 }
 
 .settings-table-wrap {
@@ -1355,6 +1457,12 @@ textarea {
 .settings-table th.col-center,
 .settings-table td.col-center {
   text-align: center;
+}
+
+.settings-table input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  cursor: pointer;
 }
 
 /* Documents (Resume & Cover Letter) */
@@ -1383,6 +1491,7 @@ textarea {
 }
 
 .inline-select-label select {
+  min-height: 38px;
   padding: 7px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
@@ -1654,6 +1763,7 @@ textarea {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    min-height: 36px;
     padding: 7px 12px;
     border-radius: var(--radius-pill);
     border: 1px solid var(--border-strong);
@@ -1692,13 +1802,14 @@ textarea {
   }
 }
 
-@media (min-width: 1220px) {
+/* Breakpoint ToC fixed di kanan dinaikkan ke 1460px agar tidak menindih konten 980px */
+@media (min-width: 1460px) {
   .floating-toc {
     left: auto;
     right: 24px;
     top: 86px;
     bottom: auto;
-    width: 220px;
+    width: 224px;
     opacity: 1 !important;
     background: var(--bg-surface);
     border: 1px solid var(--border);
@@ -1771,9 +1882,11 @@ textarea {
     color: #000000;
   }
 
+  .skip-link,
   .nav-desktop,
   .mobile-drawer,
   .shared-banner,
+  .notice-banner,
   .floating-toc,
   .whatsapp-fab,
   .main-footer,
@@ -1782,7 +1895,10 @@ textarea {
   .studio-main-tabs,
   .doc-toolbar,
   #studio-bookmarks-card,
-  .cl-editor-pane {
+  .cl-editor-pane,
+  .collapsible-gradient-fade,
+  .section-load-more-bar,
+  .app-toast {
     display: none !important;
   }
 
@@ -1793,5 +1909,24 @@ textarea {
     padding: 0 !important;
     border: none !important;
     box-shadow: none !important;
+  }
+
+  .collapsible-section.is-collapsed .collapsible-content,
+  .collapsible-section .collapsible-content {
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 8px 0 12px !important;
+  }
+
+  .doc-entry,
+  .timeline-item,
+  .list-card,
+  .project-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .cover-letter-split .cl-preview-pane {
+    display: block !important;
   }
 }

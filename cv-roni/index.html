@@ -3,14 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Portable Profile, Resume & Cover Letter Builder" />
+  <meta name="robots" id="meta-robots" content="index, follow" />
   <title>My Profile &amp; Portfolio</title>
   <link rel="stylesheet" href="style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js" defer></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
 </head>
 <body data-page="profile">
 
-  <!-- Banner Notifikasi saat URL memiliki parameter ?data= -->
+  <!-- Skip link untuk aksesibilitas keyboard -->
+  <a href="#main-content" class="skip-link">Lewati ke konten utama</a>
+
+  <!-- Banner Notifikasi saat URL memiliki data berbagi (#data= atau ?data=) -->
   <div id="shared-link-banner" class="shared-banner" hidden aria-live="polite">
     <div class="shared-banner-inner">
       <p class="shared-banner-text">
@@ -24,6 +29,14 @@
     </div>
   </div>
 
+  <!-- Banner Notifikasi Update ./profile.txt / Mode File:// -->
+  <div id="profile-notice-banner" class="notice-banner" hidden aria-live="polite">
+    <div class="shared-banner-inner">
+      <p id="profile-notice-text" class="shared-banner-text"></p>
+      <div id="profile-notice-actions" class="shared-banner-actions"></div>
+    </div>
+  </div>
+
   <!-- Navigasi Desktop & Hamburger Mobile -->
   <nav class="nav-desktop" aria-label="Navigasi Utama">
     <div class="nav-container">
@@ -31,7 +44,7 @@
       <ul class="nav-links" id="desktop-nav-links">
         <li><a href="#biodata-section">Biodata</a></li>
         <li><a href="#profile-sections-container">Profil (11)</a></li>
-        <li><a href="studio.html" class="nav-cta">Studio</a></li>
+        <li data-owner-only="1"><a href="studio.html" class="nav-cta">Studio</a></li>
       </ul>
       <button
         id="menu-toggle"
@@ -54,11 +67,11 @@
     <ul class="mobile-links" id="mobile-nav-links">
       <li><a href="#biodata-section" onclick="toggleMenu(false)">Biodata</a></li>
       <li><a href="#profile-sections-container" onclick="toggleMenu(false)">Profil (11)</a></li>
-      <li><a href="studio.html" onclick="toggleMenu(false)">Buka Studio</a></li>
+      <li data-owner-only="1"><a href="studio.html" onclick="toggleMenu(false)">Buka Studio</a></li>
     </ul>
   </div>
 
-  <main class="content-wrapper">
+  <main id="main-content" class="content-wrapper" tabindex="-1">
 
     <!-- Hero Section -->
     <header class="hero-section" id="profile-hero">
@@ -72,8 +85,9 @@
           <p class="subtitle" id="hero-headline"></p>
           <p class="summary" id="hero-summary"></p>
           <div class="hero-actions">
-            <a href="studio.html" class="btn-download">Buka Studio (Resume &amp; Cover Letter)</a>
-            <button type="button" id="btn-hero-export-txt" class="btn-secondary-action">Backup .txt</button>
+            <a href="studio.html" data-owner-only="1" class="btn-download">Buka Studio (Resume &amp; Cover Letter)</a>
+            <button type="button" id="btn-hero-export-txt" data-owner-only="1" class="btn-secondary-action">Backup .txt</button>
+            <button type="button" id="btn-toggle-owner-mode" class="btn-secondary-action">Mode Pengunjung</button>
           </div>
         </div>
       </div>
@@ -153,16 +167,19 @@
     </div>
   </div>
 
+  <!-- Toast / Notifikasi Non-Blocking -->
+  <div id="app-toast" class="app-toast" role="status" aria-live="polite" hidden></div>
+
   <footer class="main-footer" id="main-footer">
     <p id="footer-text">Portable Profile, Resume &amp; Cover Letter Builder</p>
     <p class="footer-links">
-      <a href="index.html">My Profile</a> &bull;
-      <a href="studio.html">Studio</a> &bull;
-      <a href="./profile.txt" download="profile.txt">Default profile.txt</a>
+      <a href="index.html">My Profile</a>
+      <span data-owner-only="1">&bull; <a href="studio.html">Studio</a></span>
+      <span data-owner-only="1">&bull; <a href="./profile.txt" download="profile.txt">Default profile.txt</a></span>
     </p>
   </footer>
 
-  <script src="app.js"></script>
-  <script src="script.js"></script>
+  <script src="app.js" defer></script>
+  <script src="script.js" defer></script>
 </body>
 </html>

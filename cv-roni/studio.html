@@ -3,26 +3,38 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Studio Portable Profile, Resume & Cover Letter Builder" />
   <title>Studio — Portable Profile, Resume &amp; Cover Letter</title>
   <link rel="stylesheet" href="style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js" defer></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
 </head>
 <body data-page="studio">
 
-  <!-- Banner Notifikasi saat URL memiliki parameter ?data= -->
+  <!-- Skip link untuk aksesibilitas keyboard -->
+  <a href="#studio-app" class="skip-link">Lewati ke workspace Studio</a>
+
+  <!-- Banner Notifikasi saat URL memiliki data berbagi (#data= atau ?data=) -->
   <div id="shared-link-banner" class="shared-banner" hidden aria-live="polite">
     <div class="shared-banner-inner">
       <p class="shared-banner-text">
-        <strong>Shared Profile Mode:</strong> Anda sedang melihat data profil dari tautan berbagi.
+        <strong>Shared Profile Mode:</strong> Anda sedang melihat data profil dari tautan berbagi. Suntingan pertama akan meminta konfirmasi impor agar data lokal Anda tidak tertimpa.
       </p>
       <div class="shared-banner-actions">
         <button type="button" id="btn-shared-download-txt" class="btn-banner btn-banner-primary">Download .txt</button>
         <button type="button" id="btn-shared-save-local" class="btn-banner btn-banner-secondary">Simpan ke Perangkat</button>
-        <a href="studio.html" id="btn-shared-open-studio" class="btn-banner btn-banner-outline">Buka di Studio</a>
+        <a href="index.html" id="btn-shared-open-profile" class="btn-banner btn-banner-outline">Lihat Profil</a>
       </div>
+    </div>
+  </div>
+
+  <!-- Banner Notifikasi Update ./profile.txt / Mode File:// -->
+  <div id="profile-notice-banner" class="notice-banner" hidden aria-live="polite">
+    <div class="shared-banner-inner">
+      <p id="profile-notice-text" class="shared-banner-text"></p>
+      <div id="profile-notice-actions" class="shared-banner-actions"></div>
     </div>
   </div>
 
@@ -60,7 +72,7 @@
     </ul>
   </div>
 
-  <main id="studio-app" class="content-wrapper studio-wrapper">
+  <main id="studio-app" class="content-wrapper studio-wrapper" tabindex="-1">
 
     <!-- Header Studio -->
     <header class="studio-header-bar">
@@ -70,6 +82,9 @@
       </div>
       <div class="studio-header-actions">
         <a href="index.html" class="btn-secondary-action">Lihat Halaman Profil</a>
+        <button type="button" id="btn-undo-autobackup" class="btn-secondary-action" hidden>
+          Undo Backup Terakhir
+        </button>
         <button type="button" id="btn-studio-reset-profile" class="btn-secondary-action btn-reset-danger">
           Reset ke profile.txt
         </button>
@@ -79,20 +94,58 @@
     <!-- Status Aktif Singkat -->
     <div id="studio-status-bar" class="studio-status-bar" aria-live="polite">
       <span id="studio-source-badge" class="status-pill">Sumber: Memuat...</span>
-      <span id="studio-feedback-text" class="studio-feedback-text">Perubahan otomatis tersimpan di perangkat ini.</span>
+      <span id="studio-feedback-text" class="studio-feedback-text">Siap digunakan.</span>
     </div>
 
     <!-- Navigasi Mode Kerja Studio -->
     <div class="studio-main-tabs" role="tablist" aria-label="Mode Kerja Studio">
-      <button type="button" class="studio-tab-btn is-active" data-studio-tab="edit" role="tab">1. Edit Profil &amp; Kelompok</button>
-      <button type="button" class="studio-tab-btn" data-studio-tab="settings" role="tab">2. Visibilitas &amp; Pagination</button>
-      <button type="button" class="studio-tab-btn" data-studio-tab="resume" role="tab">3. Resume</button>
-      <button type="button" class="studio-tab-btn" data-studio-tab="cover-letter" role="tab">4. Cover Letter</button>
+      <button
+        type="button"
+        id="tab-edit"
+        class="studio-tab-btn is-active"
+        data-studio-tab="edit"
+        role="tab"
+        aria-selected="true"
+        aria-controls="panel-edit"
+      >1. Edit Profil &amp; Kelompok</button>
+      <button
+        type="button"
+        id="tab-settings"
+        class="studio-tab-btn"
+        data-studio-tab="settings"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-settings"
+      >2. Visibilitas, Privasi &amp; Pagination</button>
+      <button
+        type="button"
+        id="tab-resume"
+        class="studio-tab-btn"
+        data-studio-tab="resume"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-resume"
+      >3. Resume</button>
+      <button
+        type="button"
+        id="tab-cover-letter"
+        class="studio-tab-btn"
+        data-studio-tab="cover-letter"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-cover-letter"
+      >4. Cover Letter</button>
     </div>
 
     <!-- PANEL 1: EDIT 11 KELOMPOK PROFIL -->
-    <section id="studio-workspace-card" class="section" data-studio-panel="edit">
-      <div class="studio-mobile-group-picker">
+    <section
+      id="panel-edit"
+      class="section"
+      data-studio-panel="edit"
+      role="tabpanel"
+      aria-labelledby="tab-edit"
+    >
+      <div id="studio-workspace-card" class="studio-mobile-group-picker">
         <label for="studio-mobile-group-select">Pilih Kelompok Profil (Mobile &amp; Cepat)</label>
         <select id="studio-mobile-group-select"></select>
       </div>
@@ -104,15 +157,22 @@
       <div id="studio-group-editor" class="studio-group-editor"></div>
     </section>
 
-    <!-- PANEL 2: SETTINGS VISIBILITAS 3 KOLOM & PAGINATION -->
-    <section class="section" data-studio-panel="settings" hidden>
+    <!-- PANEL 2: SETTINGS VISIBILITAS, PRIVASI & PAGINATION -->
+    <section
+      id="panel-settings"
+      class="section"
+      data-studio-panel="settings"
+      role="tabpanel"
+      aria-labelledby="tab-settings"
+      hidden
+    >
       <h2 class="section-title">
         <i data-lucide="sliders-horizontal" class="section-icon" aria-hidden="true"></i>
-        <span>Pengaturan Visibilitas Biodata &amp; Pagination</span>
+        <span>Pengaturan Visibilitas Biodata, Privasi &amp; Pagination</span>
       </h2>
       <p class="setting-hint">
         Atur kolom biodata mana saja yang tampil di <strong>Profile &amp; Resume</strong> serta <strong>Cover Letter</strong>,
-        dan tentukan jumlah item per halaman pada modal pagination.
+        opsi privasi halaman publik, dan jumlah item per halaman pada modal paginasi.
       </p>
 
       <div class="pagination-setting-box">
@@ -121,6 +181,20 @@
           <span class="setting-hint">Nilai standar: 7 item per halaman</span>
         </label>
         <input type="number" id="studio-items-per-page" min="1" max="100" value="7" />
+      </div>
+
+      <div class="sub-form-box" style="margin-bottom: 14px;">
+        <h4>Privasi Halaman Publik</h4>
+        <div class="studio-form-grid">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="studio-show-owner-tools" checked />
+            Tampilkan tombol Studio, Backup .txt, dan tautan Default profile.txt di halaman publik
+          </label>
+          <label class="checkbox-inline">
+            <input type="checkbox" id="studio-noindex-toggle" />
+            Tambahkan meta robots <code>noindex</code> pada halaman publik agar tidak diindeks mesin pencari
+          </label>
+        </div>
       </div>
 
       <div class="settings-table-wrap">
@@ -138,7 +212,14 @@
     </section>
 
     <!-- PANEL 3: RESUME -->
-    <section class="section" data-studio-panel="resume" hidden>
+    <section
+      id="panel-resume"
+      class="section"
+      data-studio-panel="resume"
+      role="tabpanel"
+      aria-labelledby="tab-resume"
+      hidden
+    >
       <div class="doc-toolbar">
         <div>
           <h2 class="section-title" style="margin:0;">
@@ -156,7 +237,7 @@
             </select>
           </label>
           <button type="button" id="btn-print-pdf" class="btn-secondary-action">Cetak / Simpan PDF (A4)</button>
-          <button type="button" id="btn-export-docx" class="btn-primary">Ekspor DOCX</button>
+          <button type="button" id="btn-export-docx" class="btn-primary">Ekspor DOCX Resume</button>
         </div>
       </div>
 
@@ -164,7 +245,14 @@
     </section>
 
     <!-- PANEL 4: COVER LETTER -->
-    <section class="section" data-studio-panel="cover-letter" hidden>
+    <section
+      id="panel-cover-letter"
+      class="section"
+      data-studio-panel="cover-letter"
+      role="tabpanel"
+      aria-labelledby="tab-cover-letter"
+      hidden
+    >
       <div class="doc-toolbar">
         <div>
           <h2 class="section-title" style="margin:0;">
@@ -184,7 +272,7 @@
             Lihat Pratinjau Surat
           </button>
           <button type="button" id="btn-print-cl-pdf" class="btn-secondary-action">Cetak / Simpan PDF (A4)</button>
-          <button type="button" id="btn-export-cl-docx" class="btn-primary">Ekspor DOCX</button>
+          <button type="button" id="btn-export-cl-docx" class="btn-primary">Ekspor DOCX Surat</button>
         </div>
       </div>
 
@@ -248,26 +336,49 @@
           <div id="studio-bookmarks-list" class="bookmarks-list"></div>
         </div>
 
-        <!-- Backup/Restore .txt & Shareable Link (?data=) -->
+        <!-- Backup/Restore .txt & Shareable Link (#data=) -->
         <div class="data-card-box">
           <h3>Backup / Restore .txt &amp; Shareable Link</h3>
-          <p class="setting-hint">Pindahkan data antar-HP/laptop lewat file <code>.txt</code> atau tautan terkompresi.</p>
+          <p class="setting-hint">
+            Pilih mode ekspor agar data tersembunyi tidak ikut terekspos pada tautan/file publik.
+          </p>
+
+          <div class="studio-form-grid" style="margin-bottom: 10px;">
+            <label>Mode Ekspor / Tautan Berbagi
+              <select id="export-privacy-mode">
+                <option value="public">Ekspor Publik (Buang field biodata tersembunyi)</option>
+                <option value="full">Ekspor Lengkap / Backup Pribadi (Semua field)</option>
+              </select>
+            </label>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="share-strip-base64" checked />
+              Buang gambar base64 dari tautan agar URL tetap ringkas
+            </label>
+          </div>
+
+          <p id="share-privacy-warning" class="privacy-alert-text" role="note"></p>
+
           <div class="portability-actions">
-            <button type="button" id="btn-export-txt" class="btn-secondary-action">Download Backup .txt</button>
+            <button type="button" id="btn-export-txt" class="btn-secondary-action">Download .txt</button>
             <label class="btn-secondary-action file-upload-label">
               <span>Restore dari .txt</span>
               <input type="file" id="input-import-txt" accept=".txt,application/json" hidden />
             </label>
             <button type="button" id="btn-generate-share-link" class="btn-primary">Generate Share Link</button>
           </div>
+
           <div class="share-link-box">
-            <input type="text" id="share-link-output" readonly placeholder="Tautan berbagi (?data=...) akan muncul di sini" />
+            <input type="text" id="share-link-output" readonly placeholder="Tautan berbagi (#data=...) akan muncul di sini" />
+            <p id="share-link-meta" class="setting-hint" style="margin-top: 6px; margin-bottom: 0;"></p>
           </div>
         </div>
       </div>
     </section>
 
   </main>
+
+  <!-- Toast / Notifikasi Non-Blocking -->
+  <div id="app-toast" class="app-toast" role="status" aria-live="polite" hidden></div>
 
   <footer class="main-footer" id="main-footer">
     <p id="footer-text">Portable Profile, Resume &amp; Cover Letter Builder</p>
@@ -278,7 +389,7 @@
     </p>
   </footer>
 
-  <script src="app.js"></script>
-  <script src="script.js"></script>
+  <script src="app.js" defer></script>
+  <script src="script.js" defer></script>
 </body>
 </html>
