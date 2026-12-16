@@ -30,6 +30,7 @@
   };
 
   let scrollSpyBound = false;
+  let tocFadeTimer = null;
 
   // =========================================================================
   // UTILITAS UI & KEAMANAN TEKS
@@ -78,6 +79,24 @@
     if (!digits) return "";
     if (digits.startsWith("0")) return "62" + digits.slice(1);
     return digits;
+  }
+
+  function formatTimestamp(isoStr) {
+    if (!isoStr) return "";
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return String(isoStr);
+    return d.toLocaleString("id-ID", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+
+  function setStudioFeedback(message) {
+    const el = document.getElementById("studio-feedback-text");
+    if (el) el.textContent = message;
   }
 
   // =========================================================================
@@ -693,8 +712,27 @@
   }
 
   // =========================================================================
-  // FLOATING TABLE OF CONTENTS (ToC) + SCROLLSPY + ANCHOR NAVIGATION
+  // FLOATING ToC KECIL HILANG-TIMBUL (MOBILE) + SCROLLSPY
   // =========================================================================
+
+  function wakeFloatingToc() {
+    const tocAside = document.getElementById("floating-toc");
+    if (!tocAside) return;
+
+    tocAside.classList.remove("is-faded");
+    tocAside.classList.add("is-active-scroll");
+
+    if (tocFadeTimer) {
+      clearTimeout(tocFadeTimer);
+    }
+
+    tocFadeTimer = setTimeout(() => {
+      if (!tocAside.classList.contains("is-open")) {
+        tocAside.classList.remove("is-active-scroll");
+        tocAside.classList.add("is-faded");
+      }
+    }, 2400);
+  }
 
   function renderFloatingToc(state) {
     const listEl = document.getElementById("floating-toc-list");
@@ -800,9 +838,12 @@
     if (tocAside && !tocAside.dataset.bound) {
       tocAside.dataset.bound = "1";
 
+      tocAside.addEventListener("pointerdown", wakeFloatingToc);
+
       const tocToggleBtn = document.getElementById("toc-mobile-toggle");
       if (tocToggleBtn) {
         tocToggleBtn.addEventListener("click", () => {
+          wakeFloatingToc();
           const isOpen = tocAside.classList.toggle("is-open");
           tocToggleBtn.setAttribute("aria-expanded", String(isOpen));
         });
@@ -839,12 +880,21 @@
 
         tocAside.classList.remove("is-open");
         if (tocToggleBtn) tocToggleBtn.setAttribute("aria-expanded", "false");
+        wakeFloatingToc();
       });
     }
 
     if (!scrollSpyBound) {
       scrollSpyBound = true;
-      global.addEventListener("scroll", updateScrollSpyHighlight, { passive: true });
+      global.addEventListener(
+        "scroll",
+        () => {
+          updateScrollSpyHighlight();
+          wakeFloatingToc();
+        },
+        { passive: true }
+      );
+      wakeFloatingToc();
     }
   }
 
@@ -868,8 +918,24 @@
     activeTab: "edit",
     activeGroup: "bio",
     resumeTemplate: "clean-modern",
-    coverLetterTemplate: "formal-standard"
+    coverLetterTemplate: "formal-standard",
+    mobileClPreview: false
   };
+
+  function renderStudioStatusBar(state) {
+    const badge = document.getElementById("studio-source-badge");
+    if (!badge || !APP()) return;
+
+    const src = APP().getSourceType ? APP().getSourceType() : "localStorage";
+    const mapLabel = {
+      url: "Shared URL (?data=)",
+      localStorage: "Penyimpanan Lokal (Browser)",
+      "profile.txt": "Bawaan ./profile.txt",
+      bookmark: "Snapshot Bookmark Lokal",
+      default: "Default Awal"
+    };
+    badge.textContent = `Sumber: ${mapLabel[src] || src}`;
+  }
 
   function renderStudioSettingsTable(state) {
     const perPageInput = document.getElementById("studio-items-per-page");
@@ -908,25 +974,61 @@
       .join("");
   }
 
+  function getGroupItemCountLabel(sectionKey, state) {
+    if (sectionKey === "bio") return "Bio";
+    const count = Array.isArray(state.profile?.[sectionKey]?.items)
+      ? state.profile[sectionKey].items.length
+      : 0;
+    return `${count}`;
+  }
+
   function renderStudioGroupTabs(state) {
     const tabsContainer = document.getElementById("studio-group-tabs");
-    if (!tabsContainer) return;
+    const mobileSelect = document.getElementById("studio-mobile-group-select");
+    const bannerEl = document.getElementById("studio-active-group-banner");
 
-    tabsContainer.innerHTML = SECTION_ORDER.map((key) => {
-      const meta = APP().SECTION_META[key];
-      const secIcon = state.profile[key]?.icon || meta.icon;
-      const isActive = studioUiState.activeGroup === key;
-      return `
-        <button
-          type="button"
-          class="studio-group-btn ${isActive ? "is-active" : ""}"
-          data-group-tab="${escapeHtml(key)}"
-        >
-          ${iconTag(secIcon)}
-          <span>${escapeHtml(meta.title)}</span>
-        </button>
+    if (tabsContainer) {
+      tabsContainer.innerHTML = SECTION_ORDER.map((key) => {
+        const meta = APP().SECTION_META[key];
+        const secIcon = state.profile[key]?.icon || meta.icon;
+        const isActive = studioUiState.activeGroup === key;
+        const countBadge =
+          key === "bio"
+            ? ""
+            : `<span class="group-pill-count">${escapeHtml(getGroupItemCountLabel(key, state))}</span>`;
+        return `
+          <button
+            type="button"
+            class="studio-group-btn ${isActive ? "is-active" : ""}"
+            data-group-tab="${escapeHtml(key)}"
+          >
+            ${iconTag(secIcon)}
+            <span>${escapeHtml(meta.title)}</span>
+            ${countBadge}
+          </button>
+        `;
+      }).join("");
+    }
+
+    if (mobileSelect) {
+      mobileSelect.innerHTML = SECTION_ORDER.map((key) => {
+        const meta = APP().SECTION_META[key];
+        const suffix = key === "bio" ? "" : ` (${getGroupItemCountLabel(key, state)} item)`;
+        return `<option value="${escapeHtml(key)}" ${studioUiState.activeGroup === key ? "selected" : ""}>${escapeHtml(meta.title + suffix)}</option>`;
+      }).join("");
+    }
+
+    if (bannerEl) {
+      const activeMeta = APP().SECTION_META[studioUiState.activeGroup];
+      const countText =
+        studioUiState.activeGroup === "bio"
+          ? "Biodata & Kontak Utama"
+          : `${getGroupItemCountLabel(studioUiState.activeGroup, state)} item tersimpan`;
+      bannerEl.innerHTML = `
+        <span>Sedang mengedit: <strong>${escapeHtml(activeMeta?.title || studioUiState.activeGroup)}</strong></span>
+        <span class="active-banner-sub">${escapeHtml(countText)}</span>
       `;
-    }).join("");
+    }
   }
 
   function getItemTitlePreview(sectionKey, item) {
@@ -1207,6 +1309,34 @@
     }
   }
 
+  function renderStudioBookmarksList() {
+    const listEl = document.getElementById("studio-bookmarks-list");
+    if (!listEl || !APP() || typeof APP().getBookmarks !== "function") return;
+
+    const bookmarks = APP().getBookmarks();
+    if (!bookmarks.length) {
+      listEl.innerHTML = `<p class="empty-note">Belum ada bookmark/snapshot lokal tersimpan.</p>`;
+      return;
+    }
+
+    listEl.innerHTML = bookmarks
+      .map(
+        (bm) => `
+          <div class="bookmark-item-row" data-bookmark-id="${escapeHtml(bm.id)}">
+            <div class="bookmark-meta">
+              <strong>${escapeHtml(bm.label)}</strong>
+              <small>${escapeHtml(formatTimestamp(bm.savedAt))}</small>
+            </div>
+            <div class="bookmark-actions">
+              <button type="button" class="btn-mini" data-apply-bookmark="${escapeHtml(bm.id)}">Muat</button>
+              <button type="button" class="btn-mini btn-danger" data-delete-bookmark="${escapeHtml(bm.id)}">Hapus</button>
+            </div>
+          </div>
+        `
+      )
+      .join("");
+  }
+
   function renderResumePreview(state) {
     const previewEl = document.getElementById("resume-preview-area");
     if (!previewEl) return;
@@ -1285,6 +1415,17 @@
       if (formEl.date) formEl.date.value = cl.date || "";
       if (formEl.body) formEl.body.value = cl.body || "";
       if (formEl.includeSignature) formEl.includeSignature.checked = cl.includeSignature !== false;
+    }
+
+    const splitEl = document.querySelector(".cover-letter-split");
+    const toggleBtn = document.getElementById("btn-cl-toggle-preview");
+    if (splitEl) {
+      splitEl.classList.toggle("is-mobile-preview", studioUiState.mobileClPreview);
+    }
+    if (toggleBtn) {
+      toggleBtn.textContent = studioUiState.mobileClPreview
+        ? "Kembali ke Form Surat"
+        : "Lihat Pratinjau Surat";
     }
 
     const previewEl = document.getElementById("cover-letter-preview-area");
@@ -1390,7 +1531,7 @@
     if (!studioRoot || studioRoot.dataset.bound) return;
     studioRoot.dataset.bound = "1";
 
-    studioRoot.addEventListener("click", (e) => {
+    studioRoot.addEventListener("click", async (e) => {
       const groupBtn = e.target.closest("[data-group-tab]");
       if (groupBtn) {
         studioUiState.activeGroup = groupBtn.getAttribute("data-group-tab");
@@ -1412,11 +1553,56 @@
         return;
       }
 
+      if (e.target.closest("#btn-cl-toggle-preview")) {
+        studioUiState.mobileClPreview = !studioUiState.mobileClPreview;
+        renderCoverLetterFormAndPreview(APP().getState());
+        return;
+      }
+
+      if (e.target.closest("#btn-studio-reset-profile")) {
+        const confirmed = confirm(
+          "Reset penyimpanan lokal di perangkat ini dan muat ulang data dari ./profile.txt?"
+        );
+        if (!confirmed) return;
+        const result = await APP().resetToDefaultProfileTxt();
+        setStudioFeedback("Data lokal di-reset dan dimuat ulang dari ./profile.txt.");
+        renderStudioPage(result.state);
+        return;
+      }
+
+      if (e.target.closest("#btn-save-bookmark")) {
+        const inputEl = document.getElementById("bookmark-label-input");
+        const created = APP().saveBookmark(inputEl ? inputEl.value : "");
+        if (inputEl) inputEl.value = "";
+        renderStudioBookmarksList();
+        setStudioFeedback(`Bookmark "${created.label}" tersimpan di perangkat ini.`);
+        return;
+      }
+
+      const applyBmBtn = e.target.closest("[data-apply-bookmark]");
+      if (applyBmBtn) {
+        const bmId = applyBmBtn.getAttribute("data-apply-bookmark");
+        if (APP().applyBookmark(bmId)) {
+          setStudioFeedback("Snapshot bookmark berhasil dimuat ke state aktif.");
+        }
+        return;
+      }
+
+      const delBmBtn = e.target.closest("[data-delete-bookmark]");
+      if (delBmBtn) {
+        const bmId = delBmBtn.getAttribute("data-delete-bookmark");
+        APP().deleteBookmark(bmId);
+        renderStudioBookmarksList();
+        setStudioFeedback("Bookmark dihapus dari penyimpanan lokal.");
+        return;
+      }
+
       const moveBtn = e.target.closest("[data-move-dir]");
       if (moveBtn) {
         const dir = moveBtn.getAttribute("data-move-dir");
         const id = moveBtn.getAttribute("data-item-id");
         APP().moveSectionItem(studioUiState.activeGroup, id, dir);
+        setStudioFeedback("Urutan item diperbarui.");
         return;
       }
 
@@ -1424,12 +1610,22 @@
       if (delBtn) {
         const id = delBtn.getAttribute("data-delete-item-id");
         APP().removeSectionItem(studioUiState.activeGroup, id);
+        setStudioFeedback("Item dihapus.");
       }
     });
 
     studioRoot.addEventListener("change", (e) => {
+      if (e.target && e.target.id === "studio-mobile-group-select") {
+        studioUiState.activeGroup = e.target.value;
+        renderStudioGroupTabs(APP().getState());
+        renderStudioGroupEditor(APP().getState());
+        refreshIcons();
+        return;
+      }
+
       if (e.target && e.target.id === "studio-items-per-page") {
         APP().updateItemsPerPage(e.target.value);
+        setStudioFeedback("Jumlah item per halaman diperbarui.");
         return;
       }
 
@@ -1438,11 +1634,13 @@
         const key = visCheckbox.getAttribute("data-vis-key");
         const target = visCheckbox.getAttribute("data-vis-target");
         APP().updateBiodataVisibility(key, target, visCheckbox.checked);
+        setStudioFeedback("Visibilitas biodata diperbarui.");
         return;
       }
 
       if (e.target && e.target.id === "studio-section-icon-input") {
         APP().updateSectionIcon(studioUiState.activeGroup, e.target.value);
+        setStudioFeedback("Ikon kelompok diperbarui.");
         return;
       }
 
@@ -1494,6 +1692,7 @@
           whatsappMessage: fd.get("whatsappMessage") || "",
           signature: fd.get("signature") || ""
         });
+        setStudioFeedback("Bio & pengaturan WhatsApp tersimpan di perangkat ini.");
         return;
       }
 
@@ -1516,6 +1715,7 @@
         }
         APP().addSectionItem(groupKey, payload);
         e.target.reset();
+        setStudioFeedback("Item baru ditambahkan dan tersimpan.");
         return;
       }
 
@@ -1531,12 +1731,16 @@
           includeSignature: fd.get("includeSignature") === "on",
           body: fd.get("body") || ""
         });
+        setStudioFeedback("Cover Letter tersimpan.");
       }
     });
 
     const btnExport = document.getElementById("btn-export-txt");
     if (btnExport) {
-      btnExport.addEventListener("click", () => APP().exportTxt(APP().getState(), "profile.txt"));
+      btnExport.addEventListener("click", () => {
+        APP().exportTxt(APP().getState(), "profile.txt");
+        setStudioFeedback("File backup profile.txt diunduh.");
+      });
     }
 
     const inputImport = document.getElementById("input-import-txt");
@@ -1546,6 +1750,7 @@
         if (!file) return;
         try {
           await APP().importTxt(file);
+          setStudioFeedback(`Data berhasil di-restore dari ${file.name}.`);
         } catch (err) {
           alert(err.message);
         } finally {
@@ -1567,6 +1772,7 @@
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(link).catch(() => {});
           }
+          setStudioFeedback("Shareable link (?data=...) dibuat dan disalin ke clipboard.");
         } catch (err) {
           alert(err.message);
         }
@@ -1578,18 +1784,30 @@
       btnPrint.addEventListener("click", () => global.print());
     }
 
+    const btnPrintCl = document.getElementById("btn-print-cl-pdf");
+    if (btnPrintCl) {
+      btnPrintCl.addEventListener("click", () => global.print());
+    }
+
     const btnDocx = document.getElementById("btn-export-docx");
     if (btnDocx) {
       btnDocx.addEventListener("click", exportDocxDocument);
+    }
+
+    const btnClDocx = document.getElementById("btn-export-cl-docx");
+    if (btnClDocx) {
+      btnClDocx.addEventListener("click", exportDocxDocument);
     }
   }
 
   function renderStudioPage(state) {
     bindStudioEvents();
     renderSharedLinkBanner(state);
+    renderStudioStatusBar(state);
     renderStudioSettingsTable(state);
     renderStudioGroupTabs(state);
     renderStudioGroupEditor(state);
+    renderStudioBookmarksList();
     renderResumePreview(state);
     renderCoverLetterFormAndPreview(state);
     refreshIcons();

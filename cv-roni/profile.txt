@@ -28,7 +28,7 @@
     "bio": {
       "icon": "user",
       "data": {
-        "avatar": "./assets/avatar.png",
+        "avatar": "./assets/avatar.jpg",
         "fullName": "Nama Lengkap Anda",
         "nickName": "Panggilan",
         "professionalTitle": "S.Kom.",
