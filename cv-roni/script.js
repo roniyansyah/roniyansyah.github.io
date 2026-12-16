@@ -10,14 +10,14 @@
 
   const SECTION_ORDER = [
     "bio",
-    "education",
     "experience",
+    "education",
     "skill",
+    "project",
     "achievement",
     "courseTraining",
-    "language",
     "organization",
-    "project",
+    "language",
     "interest",
     "socialMedia"
   ];
@@ -33,7 +33,7 @@
   let tocFadeTimer = null;
 
   // =========================================================================
-  // UTILITAS UI & KEAMANAN TEKS
+  // UTILITAS UI & KEAMANAN TEKS / URL
   // =========================================================================
 
   function escapeHtml(value) {
@@ -49,9 +49,17 @@
   function sanitizeUrl(url) {
     const raw = String(url || "").trim();
     if (!raw) return "";
-    if (/^(https?:\/\/|mailto:|tel:|\/\/)/i.test(raw)) return raw;
-    if (/^(\.\/|\.\.\/|\/|assets\/|images\/|data:image\/)/i.test(raw)) return raw;
-    if (!/^[a-zA-Z0-9+.-]+:/.test(raw)) return raw;
+    if (/^(https?:\/\/|mailto:|tel:)/i.test(raw)) return raw;
+    if (/^(\.\/|\.\.\/|assets\/|images\/)/i.test(raw)) return raw;
+    return "";
+  }
+
+  function sanitizeMediaUrl(url) {
+    const raw = String(url || "").trim();
+    if (!raw) return "";
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (/^(\.\/|\.\.\/|assets\/|images\/)/i.test(raw)) return raw;
+    if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-zA-Z0-9+/=]+$/i.test(raw)) return raw;
     return "";
   }
 
@@ -193,7 +201,7 @@
     if (brandEl) brandEl.textContent = bio.nickName || bio.fullName || "Profile.";
 
     const showAvatarSetting = APP().isBiodataVisible("avatar", "profileResume", state);
-    const safeAvatarUrl = showAvatarSetting ? sanitizeUrl(bio.avatar) : "";
+    const safeAvatarUrl = showAvatarSetting ? sanitizeMediaUrl(bio.avatar) : "";
 
     if (initialsEl) {
       initialsEl.textContent = getInitials(bio.fullName || displayName);
@@ -272,9 +280,9 @@
     const sectionEl = document.getElementById("biodata-section");
     if (!container) return;
 
-    const filtered = APP().getFilteredBiodata("profileResume", state).filter(
-      (item) => item.value !== ""
-    );
+    const filtered = APP()
+      .getFilteredBiodata("profileResume", state)
+      .filter((item) => item.key !== "avatar" && item.value !== "");
 
     if (sectionEl) {
       sectionEl.style.display = filtered.length ? "" : "none";
@@ -297,31 +305,35 @@
       .join("");
   }
 
+  function getBioCompleteRows(bioData = {}) {
+    return [
+      ["Full Name", APP().formatFullNameWithTitle(bioData)],
+      ["Nick Name", bioData.nickName],
+      [
+        "Professional Title",
+        bioData.professionalTitle
+          ? `${bioData.professionalTitle} (${bioData.titlePosition === "prefix" ? "Awal Nama" : "Akhir Nama"})`
+          : ""
+      ],
+      ["City of Birth", bioData.cityOfBirth],
+      ["Place of Birth", bioData.placeOfBirth],
+      ["Date of Birth", bioData.dateOfBirth],
+      ["Gender", bioData.gender],
+      ["Religion", bioData.religion],
+      ["Marital Status", bioData.maritalStatus],
+      ["Nationality", bioData.nationality],
+      ["Height / Weight", APP().formatHeightWeight(bioData)],
+      ["Phone", bioData.phone],
+      ["Email", bioData.email],
+      ["Address", bioData.address],
+      ["Last Education", bioData.lastEducation]
+    ].filter(([, val]) => val && String(val).trim() !== "");
+  }
+
   function renderSectionItemsMarkup(sectionKey, items, state) {
     if (sectionKey === "bio") {
       const d = state.profile.bio.data || {};
-      const rows = [
-        ["Full Name", APP().formatFullNameWithTitle(d)],
-        ["Nick Name", d.nickName],
-        [
-          "Professional Title",
-          d.professionalTitle
-            ? `${d.professionalTitle} (${d.titlePosition === "prefix" ? "Awal Nama" : "Akhir Nama"})`
-            : ""
-        ],
-        ["City of Birth", d.cityOfBirth],
-        ["Place of Birth", d.placeOfBirth],
-        ["Date of Birth", d.dateOfBirth],
-        ["Gender", d.gender],
-        ["Religion", d.religion],
-        ["Marital Status", d.maritalStatus],
-        ["Nationality", d.nationality],
-        ["Height / Weight", APP().formatHeightWeight(d)],
-        ["Phone", d.phone],
-        ["Email", d.email],
-        ["Address", d.address],
-        ["Last Education", d.lastEducation]
-      ].filter(([, val]) => val && String(val).trim() !== "");
+      const rows = getBioCompleteRows(d);
 
       return `
         ${d.summary ? `<p class="group-lead">${escapeHtml(d.summary)}</p>` : ""}
@@ -571,16 +583,16 @@
     const itemsPerPage = APP().getItemsPerPage(state);
 
     const allItems = sectionKey === "bio" ? [] : Array.isArray(sec.items) ? sec.items : [];
-    const totalCount = sectionKey === "bio" ? 1 : allItems.length;
+    const totalCount =
+      sectionKey === "bio" ? getBioCompleteRows(sec.data || {}).length : allItems.length;
     const visibleItems = sectionKey === "bio" ? [] : allItems.slice(0, itemsPerPage);
     const hasMore = sectionKey !== "bio" && allItems.length > itemsPerPage;
 
     const bodyHtml = renderSectionItemsMarkup(sectionKey, visibleItems, state);
 
-    const countBadge =
-      sectionKey !== "bio"
-        ? `<span class="section-count-badge">${totalCount}</span>`
-        : "";
+    const countBadge = `<span class="section-count-badge">${
+      sectionKey === "bio" ? `${totalCount} info` : totalCount
+    }</span>`;
 
     const loadMoreBtnHtml =
       isExpanded && hasMore
@@ -921,6 +933,7 @@
   const studioUiState = {
     activeTab: "edit",
     activeGroup: "bio",
+    editingItemId: null,
     resumeTemplate: "clean-modern",
     coverLetterTemplate: "formal-standard",
     mobileClPreview: false
@@ -1026,7 +1039,7 @@
       const activeMeta = APP().SECTION_META[studioUiState.activeGroup];
       const countText =
         studioUiState.activeGroup === "bio"
-          ? "Biodata & Kontak Utama"
+          ? "Biodata, Ringkasan & Kontak Utama"
           : `${getGroupItemCountLabel(studioUiState.activeGroup, state)} item tersimpan`;
       bannerEl.innerHTML = `
         <span>Sedang mengedit: <strong>${escapeHtml(activeMeta?.title || studioUiState.activeGroup)}</strong></span>
@@ -1062,6 +1075,29 @@
     }
   }
 
+  function populateItemFormValues(formEl, groupKey, itemData) {
+    if (!formEl || !itemData) return;
+    Object.entries(itemData).forEach(([key, val]) => {
+      if (key === "id") return;
+      const field = formEl.elements.namedItem(key);
+      if (!field) return;
+      if (field.type === "checkbox") {
+        field.checked = Boolean(val);
+      } else if (key === "techStack" && Array.isArray(val)) {
+        field.value = val.join(", ");
+      } else {
+        field.value = val !== null && val !== undefined ? String(val) : "";
+      }
+    });
+
+    if (groupKey === "education") {
+      const isInformal = itemData.type === "informal";
+      formEl.querySelectorAll("[data-formal-only]").forEach((el) => {
+        el.style.display = isInformal ? "none" : "";
+      });
+    }
+  }
+
   function renderStudioGroupEditor(state) {
     const editorContainer = document.getElementById("studio-group-editor");
     if (!editorContainer) return;
@@ -1087,12 +1123,12 @@
       const b = sec.data || {};
       editorContainer.innerHTML = `
         <div class="editor-panel-header">
-          <h3>${iconTag(sec.icon || meta.icon)} <span>Edit Bio</span></h3>
+          <h3>${iconTag(sec.icon || meta.icon)} <span>Edit Identitas &amp; Ringkasan Lengkap</span></h3>
         </div>
         ${iconControlHtml}
         <form id="studio-bio-form" class="studio-form-grid">
           <label class="full-span">
-            Profile Photo / Avatar (Path Repo ./assets/avatar.jpg, URL, atau Data-URL)
+            Profile Photo / Avatar (Path Repo ./assets/avatar.jpg, URL https://, atau Data-URL gambar)
             <input type="text" name="avatar" value="${escapeHtml(b.avatar)}" placeholder="./assets/avatar.jpg atau https://..." />
           </label>
           <label>Full Name <input type="text" name="fullName" value="${escapeHtml(b.fullName)}" /></label>
@@ -1137,8 +1173,8 @@
           </div>
 
           <label class="full-span">
-            Signature (URL / Path Repo / Data-URL — khusus Job Application Letter)
-            <input type="text" name="signature" value="${escapeHtml(b.signature)}" placeholder="./assets/signature.png atau URL gambar" />
+            Signature (URL https:// / Path Repo ./assets/signature.png / Data-URL — khusus Job Application Letter)
+            <input type="text" name="signature" value="${escapeHtml(b.signature)}" placeholder="./assets/signature.png atau https://..." />
           </label>
           <div class="full-span form-actions">
             <button type="submit" class="btn-primary">Simpan Bio</button>
@@ -1149,23 +1185,34 @@
     }
 
     const items = Array.isArray(sec.items) ? sec.items : [];
+    const editingItem = studioUiState.editingItemId
+      ? items.find((it) => it.id === studioUiState.editingItemId) || null
+      : null;
+
+    if (studioUiState.editingItemId && !editingItem) {
+      studioUiState.editingItemId = null;
+    }
+
     const listHtml = items.length
       ? items
-          .map(
-            (item, idx) => `
-              <div class="studio-item-row" data-item-id="${escapeHtml(item.id)}">
+          .map((item, idx) => {
+            const isBeingEdited = editingItem && editingItem.id === item.id;
+            return `
+              <div class="studio-item-row ${isBeingEdited ? "is-editing-row" : ""}" data-item-id="${escapeHtml(item.id)}">
                 <div class="studio-item-info">
                   <span class="item-order-badge">#${idx + 1}</span>
                   <strong>${escapeHtml(getItemTitlePreview(groupKey, item))}</strong>
+                  ${isBeingEdited ? `<span class="badge-type">Sedang Diedit</span>` : ""}
                 </div>
                 <div class="studio-item-actions">
+                  <button type="button" class="btn-mini" data-edit-item-id="${escapeHtml(item.id)}">Edit</button>
                   <button type="button" class="btn-mini" data-move-dir="up" data-item-id="${escapeHtml(item.id)}" ${idx === 0 ? "disabled" : ""} title="Geser ke atas">↑</button>
                   <button type="button" class="btn-mini" data-move-dir="down" data-item-id="${escapeHtml(item.id)}" ${idx === items.length - 1 ? "disabled" : ""} title="Geser ke bawah">↓</button>
                   <button type="button" class="btn-mini btn-danger" data-delete-item-id="${escapeHtml(item.id)}">Hapus</button>
                 </div>
               </div>
-            `
-          )
+            `;
+          })
           .join("")
       : `<p class="empty-note">Belum ada item. Tambahkan item baru menggunakan form di bawah.</p>`;
 
@@ -1175,14 +1222,33 @@
       </div>
       ${iconControlHtml}
       <div class="studio-items-list">${listHtml}</div>
-      <div class="add-item-box">
-        <h4>Tambah Item ${escapeHtml(meta.title)}</h4>
-        ${renderAddItemFormHtml(groupKey)}
+      <div class="add-item-box ${editingItem ? "is-edit-mode" : ""}" id="studio-item-form-box">
+        <h4>${editingItem ? `Edit Item ${escapeHtml(meta.title)}` : `Tambah Item ${escapeHtml(meta.title)}`}</h4>
+        ${renderAddItemFormHtml(groupKey, Boolean(editingItem))}
       </div>
     `;
+
+    if (editingItem) {
+      const formEl = document.getElementById("studio-add-item-form");
+      populateItemFormValues(formEl, groupKey, editingItem);
+    }
   }
 
-  function renderAddItemFormHtml(groupKey) {
+  function renderAddItemFormHtml(groupKey, isEditMode = false) {
+    const metaTitle = APP().SECTION_META[groupKey]?.title || groupKey;
+    const actionsHtml = isEditMode
+      ? `
+        <div class="full-span form-actions-row">
+          <button type="submit" class="btn-primary">Simpan Perubahan</button>
+          <button type="button" id="btn-cancel-edit-item" class="btn-secondary-action">Batal Edit</button>
+        </div>
+      `
+      : `
+        <div class="full-span form-actions">
+          <button type="submit" class="btn-primary">+ Tambah ${escapeHtml(metaTitle)}</button>
+        </div>
+      `;
+
     switch (groupKey) {
       case "education":
         return `
@@ -1199,7 +1265,7 @@
             <label>Graduation Year <input type="text" name="graduationYear" placeholder="misal: 2022 atau Present" /></label>
             <label data-formal-only="1">Score <input type="text" name="score" placeholder="misal: 3.80 / 4.00" /></label>
             <label class="full-span">Note <textarea name="note" rows="2"></textarea></label>
-            <div class="full-span form-actions"><button type="submit" class="btn-primary">+ Tambah Education</button></div>
+            ${actionsHtml}
           </form>
         `;
       case "experience":
@@ -1213,7 +1279,7 @@
             <label>End Date <input type="text" name="endDate" placeholder="2024-12 atau Present" /></label>
             <label class="checkbox-inline full-span"><input type="checkbox" name="isCurrent" /> Masih aktif bekerja (Current)</label>
             <label class="full-span">Description <textarea name="description" rows="2"></textarea></label>
-            <div class="full-span form-actions"><button type="submit" class="btn-primary">+ Tambah Experience</button></div>
+            ${actionsHtml}
           </form>
         `;
       case "skill":
@@ -1222,7 +1288,7 @@
             <label>Skill Name <input type="text" name="name" required /></label>
             <label>Category <input type="text" name="category" placeholder="Hard Skill / Soft Skill" /></label>
             <label>Level <input type="text" name="level" placeholder="Beginner / Intermediate / Advanced" /></label>
-            <div class="full-span form-actions"><button type="submit" class="btn-primary">+ Tambah Skill</button></div>
+            ${actionsHtml}
           </form>
         `;
       case "achievement":
@@ -1234,7 +1300,7 @@
             <label>Credential ID / URL Verifikasi <input type="text" name="credentialId" placeholder="Nomor surat atau URL verifikasi" /></label>
             <label class="full-span">News URL <input type="text" name="newsUrl" placeholder="https://..." /></label>
             <label class="full-span">Description <textarea name="description" rows="2"></textarea></label>
-            <div class="full-span form-actions"><button type="submit" class="btn-primary">+ Tambah Achievement</button></div>
+            ${actionsHtml}
           </form>
         `;
       case "courseTraining":
@@ -1245,7 +1311,7 @@
             <label>Year <input type="text" name="year" /></label>
             <label>Credential ID <input type="text" name="credentialId" /></label>
             <label class="full-span">Note <textarea name="note" rows="2"></textarea></label>
-            <div class="full-span form-actions"><button type="submit" class="btn-primary">+ Tambah Course &amp; Training</button></div>
+            ${actionsHtml}
           </form>
         `;
       case "language":
@@ -1255,7 +1321,7 @@
             <label>Proficiency Level <input type="text" name="proficiency" placeholder="Native / Fluent / CEFR B2" /></label>
             <label>Language Test <input type="text" name="testName" placeholder="TOEFL ITP / IELTS / JLPT" /></label>
             <label>Test Score <input type="text" name="testScore" placeholder="misal: 565 atau 7.5" /></label>
-            <div class="full-span form-actions"><button type="submit" class="btn-primary">+ Tambah Language</button></div>
+            ${actionsHtml}
           </form>
         `;
       case "organization":
@@ -1265,7 +1331,7 @@
             <label>Role / Position <input type="text" name="role" /></label>
             <label>Period <input type="text" name="period" placeholder="misal: 2019 - 2021" /></label>
             <label class="full-span">Description <textarea name="description" rows="2"></textarea></label>
-            <div class="full-span form-actions"><button type="submit" class="btn-primary">+ Tambah Organization</button></div>
+            ${actionsHtml}
           </form>
         `;
       case "project":
@@ -1277,7 +1343,7 @@
             <label>URL / Demo <input type="text" name="url" placeholder="https://..." /></label>
             <label class="full-span">Tech Stack (pisahkan dengan koma) <input type="text" name="techStack" placeholder="HTML, CSS, JS" /></label>
             <label class="full-span">Description <textarea name="description" rows="2"></textarea></label>
-            <div class="full-span form-actions"><button type="submit" class="btn-primary">+ Tambah Project</button></div>
+            ${actionsHtml}
           </form>
         `;
       case "interest":
@@ -1285,7 +1351,7 @@
           <form id="studio-add-item-form" class="studio-form-grid">
             <label>Interest <input type="text" name="name" required /></label>
             <label>Note <input type="text" name="note" /></label>
-            <div class="full-span form-actions"><button type="submit" class="btn-primary">+ Tambah Interest</button></div>
+            ${actionsHtml}
           </form>
         `;
       case "socialMedia":
@@ -1305,7 +1371,7 @@
             </label>
             <label>Username / Handle <input type="text" name="username" placeholder="@username" /></label>
             <label class="full-span">URL <input type="text" name="url" placeholder="https://..." /></label>
-            <div class="full-span form-actions"><button type="submit" class="btn-primary">+ Tambah Social Media</button></div>
+            ${actionsHtml}
           </form>
         `;
       default:
@@ -1347,7 +1413,9 @@
 
     const bio = state.profile.bio.data || {};
     const fullNameDisplay = APP().formatFullNameWithTitle(bio) || "Nama Lengkap";
-    const biodataItems = APP().getFilteredBiodata("profileResume", state).filter((x) => x.value);
+    const biodataItems = APP()
+      .getFilteredBiodata("profileResume", state)
+      .filter((x) => x.key !== "avatar" && x.value);
 
     const biodataHtml = biodataItems.length
       ? `<ul class="doc-bio-list">${biodataItems
@@ -1358,6 +1426,7 @@
     const expItems = state.profile.experience?.items || [];
     const eduItems = state.profile.education?.items || [];
     const skillItems = state.profile.skill?.items || [];
+    const projectItems = state.profile.project?.items || [];
 
     previewEl.className = `doc-preview doc-resume template-${studioUiState.resumeTemplate}`;
     previewEl.innerHTML = `
@@ -1401,6 +1470,18 @@
               .join(" • ")}</p></section>`
           : ""
       }
+      ${
+        projectItems.length
+          ? `<section class="doc-block"><h3>Projects</h3>${projectItems
+              .map(
+                (p) =>
+                  `<div class="doc-entry"><strong>${escapeHtml(p.title || "")}</strong>${
+                    p.year ? ` (${escapeHtml(p.year)})` : ""
+                  }${p.description ? `<p>${escapeHtml(p.description)}</p>` : ""}</div>`
+              )
+              .join("")}</section>`
+          : ""
+      }
     `;
   }
 
@@ -1408,7 +1489,9 @@
     const cl = state.coverLetter || {};
     const bio = state.profile.bio.data || {};
     const senderName = APP().formatFullNameWithTitle(bio) || "Nama Pelamar";
-    const senderBiodata = APP().getFilteredBiodata("coverLetter", state).filter((x) => x.value);
+    const senderBiodata = APP()
+      .getFilteredBiodata("coverLetter", state)
+      .filter((x) => x.key !== "avatar" && x.value);
 
     const formEl = document.getElementById("cover-letter-form");
     if (formEl && document.activeElement && !formEl.contains(document.activeElement)) {
@@ -1435,7 +1518,7 @@
     const previewEl = document.getElementById("cover-letter-preview-area");
     if (!previewEl) return;
 
-    const safeSigUrl = sanitizeUrl(bio.signature);
+    const safeSigUrl = sanitizeMediaUrl(bio.signature);
     const showSignature = cl.includeSignature !== false && Boolean(safeSigUrl);
     const bodyParagraphs = String(cl.body || "")
       .split(/\n{2,}/)
@@ -1482,11 +1565,20 @@
     `;
   }
 
-  function exportDocxDocument() {
+  // =========================================================================
+  // EKSPOR DOCX TERPISAH UNTUK RESUME DAN COVER LETTER
+  // =========================================================================
+
+  function ensureDocxLibraries() {
     if (!global.docx || !global.saveAs) {
       alert("Library docx.js atau FileSaver.js belum termuat.");
-      return;
+      return false;
     }
+    return true;
+  }
+
+  function exportResumeDocx() {
+    if (!ensureDocxLibraries()) return;
 
     const state = APP().getState();
     const bio = state.profile.bio.data || {};
@@ -1506,7 +1598,10 @@
       children.push(new Paragraph({ text: bio.summary }));
     }
 
-    const biodata = APP().getFilteredBiodata("profileResume", state).filter((x) => x.value);
+    const biodata = APP()
+      .getFilteredBiodata("profileResume", state)
+      .filter((x) => x.key !== "avatar" && x.value);
+
     if (biodata.length) {
       children.push(new Paragraph({ text: "Biodata", heading: HeadingLevel.HEADING_2 }));
       biodata.forEach((d) => {
@@ -1521,12 +1616,221 @@
       });
     }
 
+    const experiences = state.profile.experience?.items || [];
+    if (experiences.length) {
+      children.push(new Paragraph({ text: "Experience", heading: HeadingLevel.HEADING_2 }));
+      experiences.forEach((exp) => {
+        const period = [exp.startDate, exp.isCurrent ? "Present" : exp.endDate].filter(Boolean).join(" - ");
+        children.push(
+          new Paragraph({
+            children: [
+              new TextRun({ text: exp.role || "", bold: true }),
+              new TextRun({ text: exp.company ? ` — ${exp.company}` : "" }),
+              new TextRun({ text: period ? ` (${period})` : "", italics: true })
+            ]
+          })
+        );
+        if (exp.description) {
+          children.push(new Paragraph({ text: exp.description }));
+        }
+      });
+    }
+
+    const educations = state.profile.education?.items || [];
+    if (educations.length) {
+      children.push(new Paragraph({ text: "Education", heading: HeadingLevel.HEADING_2 }));
+      educations.forEach((edu) => {
+        const isFormal = edu.type !== "informal";
+        const period = [edu.entryYear, edu.graduationYear].filter(Boolean).join(" - ");
+        const parts = [
+          new TextRun({ text: edu.schoolOrCampus || "", bold: true }),
+          new TextRun({ text: isFormal && edu.department ? ` — ${edu.department}` : "" }),
+          new TextRun({ text: period ? ` (${period})` : "", italics: true }),
+          new TextRun({ text: isFormal && edu.score ? ` • Skor: ${edu.score}` : "" })
+        ];
+        children.push(new Paragraph({ children: parts }));
+        if (edu.note) {
+          children.push(new Paragraph({ text: edu.note }));
+        }
+      });
+    }
+
+    const skills = state.profile.skill?.items || [];
+    if (skills.length) {
+      children.push(new Paragraph({ text: "Skills", heading: HeadingLevel.HEADING_2 }));
+      children.push(
+        new Paragraph({
+          text: skills
+            .map((s) => s.name)
+            .filter(Boolean)
+            .join(" • ")
+        })
+      );
+    }
+
+    const projects = state.profile.project?.items || [];
+    if (projects.length) {
+      children.push(new Paragraph({ text: "Projects", heading: HeadingLevel.HEADING_2 }));
+      projects.forEach((prj) => {
+        children.push(
+          new Paragraph({
+            children: [
+              new TextRun({ text: prj.title || "", bold: true }),
+              new TextRun({ text: prj.year ? ` (${prj.year})` : "" })
+            ]
+          })
+        );
+        if (prj.description) {
+          children.push(new Paragraph({ text: prj.description }));
+        }
+      });
+    }
+
+    const achievements = state.profile.achievement?.items || [];
+    if (achievements.length) {
+      children.push(new Paragraph({ text: "Achievements", heading: HeadingLevel.HEADING_2 }));
+      achievements.forEach((ach) => {
+        children.push(
+          new Paragraph({
+            children: [
+              new TextRun({ text: ach.title || "", bold: true }),
+              new TextRun({ text: ach.issuer ? ` — ${ach.issuer}` : "" }),
+              new TextRun({ text: ach.year ? ` (${ach.year})` : "" })
+            ]
+          })
+        );
+      });
+    }
+
+    const languages = state.profile.language?.items || [];
+    if (languages.length) {
+      children.push(new Paragraph({ text: "Languages", heading: HeadingLevel.HEADING_2 }));
+      languages.forEach((lng) => {
+        const extra = [lng.proficiency, lng.testName && lng.testScore ? `${lng.testName}: ${lng.testScore}` : ""]
+          .filter(Boolean)
+          .join(" • ");
+        children.push(
+          new Paragraph({
+            children: [
+              new TextRun({ text: lng.language || "", bold: true }),
+              new TextRun({ text: extra ? ` (${extra})` : "" })
+            ]
+          })
+        );
+      });
+    }
+
     const doc = new Document({
       sections: [{ properties: {}, children }]
     });
 
+    const slug = (bio.fullName || "profile-resume")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+
     Packer.toBlob(doc).then((blob) => {
-      global.saveAs(blob, "profile-resume.docx");
+      global.saveAs(blob, `${slug || "profile"}-resume.docx`);
+    });
+  }
+
+  function exportCoverLetterDocx() {
+    if (!ensureDocxLibraries()) return;
+
+    const state = APP().getState();
+    const cl = state.coverLetter || {};
+    const bio = state.profile.bio.data || {};
+    const senderName = APP().formatFullNameWithTitle(bio) || "Nama Pelamar";
+    const senderBiodata = APP()
+      .getFilteredBiodata("coverLetter", state)
+      .filter((x) => x.key !== "avatar" && x.value);
+
+    const { Document, Packer, Paragraph, TextRun } = global.docx;
+    const children = [];
+
+    if (cl.date) {
+      children.push(new Paragraph({ text: cl.date }));
+    }
+
+    children.push(new Paragraph({ text: "Kepada Yth." }));
+    children.push(
+      new Paragraph({
+        children: [new TextRun({ text: cl.recipient || "HRD / Recruiter", bold: true })]
+      })
+    );
+
+    if (cl.company) {
+      children.push(
+        new Paragraph({
+          children: [new TextRun({ text: cl.company, bold: true })]
+        })
+      );
+    }
+
+    if (cl.companyAddress) {
+      children.push(new Paragraph({ text: cl.companyAddress }));
+    }
+
+    if (cl.position) {
+      children.push(
+        new Paragraph({
+          children: [
+            new TextRun({ text: "Perihal: ", bold: true }),
+            new TextRun({ text: `Lamaran Posisi ${cl.position}` })
+          ]
+        })
+      );
+    }
+
+    if (senderBiodata.length) {
+      children.push(new Paragraph({ text: "" }));
+      children.push(
+        new Paragraph({
+          children: [new TextRun({ text: "Data Pelamar:", bold: true })]
+        })
+      );
+      senderBiodata.forEach((item) => {
+        children.push(
+          new Paragraph({
+            children: [
+              new TextRun({ text: `${item.label}: `, bold: true }),
+              new TextRun({ text: item.value })
+            ]
+          })
+        );
+      });
+    }
+
+    children.push(new Paragraph({ text: "" }));
+    const bodyParagraphs = String(cl.body || "")
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    bodyParagraphs.forEach((para) => {
+      children.push(new Paragraph({ text: para }));
+    });
+
+    children.push(new Paragraph({ text: "" }));
+    children.push(new Paragraph({ text: "Hormat saya," }));
+    children.push(new Paragraph({ text: "" }));
+    children.push(
+      new Paragraph({
+        children: [new TextRun({ text: senderName, bold: true })]
+      })
+    );
+
+    const doc = new Document({
+      sections: [{ properties: {}, children }]
+    });
+
+    const slug = (bio.fullName || "cover-letter")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+
+    Packer.toBlob(doc).then((blob) => {
+      global.saveAs(blob, `${slug || "applicant"}-cover-letter.docx`);
     });
   }
 
@@ -1539,6 +1843,7 @@
       const groupBtn = e.target.closest("[data-group-tab]");
       if (groupBtn) {
         studioUiState.activeGroup = groupBtn.getAttribute("data-group-tab");
+        studioUiState.editingItemId = null;
         renderStudioGroupTabs(APP().getState());
         renderStudioGroupEditor(APP().getState());
         refreshIcons();
@@ -1568,6 +1873,7 @@
           "Reset penyimpanan lokal di perangkat ini dan muat ulang data dari ./profile.txt?"
         );
         if (!confirmed) return;
+        studioUiState.editingItemId = null;
         const result = await APP().resetToDefaultProfileTxt();
         setStudioFeedback("Data lokal di-reset dan dimuat ulang dari ./profile.txt.");
         renderStudioPage(result.state);
@@ -1586,6 +1892,7 @@
       const applyBmBtn = e.target.closest("[data-apply-bookmark]");
       if (applyBmBtn) {
         const bmId = applyBmBtn.getAttribute("data-apply-bookmark");
+        studioUiState.editingItemId = null;
         if (APP().applyBookmark(bmId)) {
           setStudioFeedback("Snapshot bookmark berhasil dimuat ke state aktif.");
         }
@@ -1601,6 +1908,26 @@
         return;
       }
 
+      const editItemBtn = e.target.closest("[data-edit-item-id]");
+      if (editItemBtn) {
+        studioUiState.editingItemId = editItemBtn.getAttribute("data-edit-item-id");
+        renderStudioGroupEditor(APP().getState());
+        refreshIcons();
+        const formBox = document.getElementById("studio-item-form-box");
+        if (formBox) {
+          formBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        return;
+      }
+
+      if (e.target.closest("#btn-cancel-edit-item")) {
+        studioUiState.editingItemId = null;
+        renderStudioGroupEditor(APP().getState());
+        refreshIcons();
+        setStudioFeedback("Mode edit item dibatalkan.");
+        return;
+      }
+
       const moveBtn = e.target.closest("[data-move-dir]");
       if (moveBtn) {
         const dir = moveBtn.getAttribute("data-move-dir");
@@ -1613,6 +1940,9 @@
       const delBtn = e.target.closest("[data-delete-item-id]");
       if (delBtn) {
         const id = delBtn.getAttribute("data-delete-item-id");
+        if (studioUiState.editingItemId === id) {
+          studioUiState.editingItemId = null;
+        }
         APP().removeSectionItem(studioUiState.activeGroup, id);
         setStudioFeedback("Item dihapus.");
       }
@@ -1621,6 +1951,7 @@
     studioRoot.addEventListener("change", (e) => {
       if (e.target && e.target.id === "studio-mobile-group-select") {
         studioUiState.activeGroup = e.target.value;
+        studioUiState.editingItemId = null;
         renderStudioGroupTabs(APP().getState());
         renderStudioGroupEditor(APP().getState());
         refreshIcons();
@@ -1717,9 +2048,17 @@
             .map((s) => s.trim())
             .filter(Boolean);
         }
-        APP().addSectionItem(groupKey, payload);
-        e.target.reset();
-        setStudioFeedback("Item baru ditambahkan dan tersimpan.");
+
+        if (studioUiState.editingItemId) {
+          const targetId = studioUiState.editingItemId;
+          studioUiState.editingItemId = null;
+          APP().updateSectionItem(groupKey, targetId, payload);
+          setStudioFeedback("Perubahan item berhasil disimpan.");
+        } else {
+          APP().addSectionItem(groupKey, payload);
+          e.target.reset();
+          setStudioFeedback("Item baru ditambahkan dan tersimpan.");
+        }
         return;
       }
 
@@ -1753,6 +2092,7 @@
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         try {
+          studioUiState.editingItemId = null;
           await APP().importTxt(file);
           setStudioFeedback(`Data berhasil di-restore dari ${file.name}.`);
         } catch (err) {
@@ -1795,12 +2135,12 @@
 
     const btnDocx = document.getElementById("btn-export-docx");
     if (btnDocx) {
-      btnDocx.addEventListener("click", exportDocxDocument);
+      btnDocx.addEventListener("click", exportResumeDocx);
     }
 
     const btnClDocx = document.getElementById("btn-export-cl-docx");
     if (btnClDocx) {
-      btnClDocx.addEventListener("click", exportDocxDocument);
+      btnClDocx.addEventListener("click", exportCoverLetterDocx);
     }
   }
 
