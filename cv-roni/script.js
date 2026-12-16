@@ -8,6 +8,30 @@
 
   const APP = () => global.ProfileApp;
 
+  const SECTION_ORDER = [
+    "bio",
+    "education",
+    "experience",
+    "skill",
+    "achievement",
+    "courseTraining",
+    "language",
+    "organization",
+    "project",
+    "interest",
+    "socialMedia"
+  ];
+
+  // State UI halaman profil publik
+  const profileUiState = {
+    expandedSections: {}, // default false (collapsed dengan preview gradien transparan)
+    activeTocSection: "bio",
+    modalSectionKey: null,
+    modalPage: 1
+  };
+
+  let scrollSpyBound = false;
+
   // =========================================================================
   // UTILITAS UI & KEAMANAN TEKS
   // =========================================================================
@@ -50,8 +74,15 @@
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
 
+  function normalizeWhatsappNumber(raw) {
+    const digits = String(raw || "").replace(/\D/g, "");
+    if (!digits) return "";
+    if (digits.startsWith("0")) return "62" + digits.slice(1);
+    return digits;
+  }
+
   // =========================================================================
-  // MOBILE MENU TOGGLE (DIPERTAHANKAN & DISINKRONKAN)
+  // MOBILE HAMBURGER MENU TOGGLE
   // =========================================================================
 
   function toggleMenu(forceState = null) {
@@ -62,29 +93,10 @@
     const isCurrentlyOpen = mobileMenu.classList.contains("show");
     const shouldOpen = typeof forceState === "boolean" ? forceState : !isCurrentlyOpen;
 
-    if (shouldOpen) {
-      menuToggle.classList.add("active");
-      menuToggle.setAttribute("aria-expanded", "true");
-      mobileMenu.setAttribute("aria-hidden", "false");
-      mobileMenu.style.display = "flex";
-      setTimeout(() => {
-        if (mobileMenu.classList.contains("show") || menuToggle.classList.contains("active")) {
-          mobileMenu.classList.add("show");
-        }
-      }, 10);
-      document.body.style.overflow = "hidden";
-    } else {
-      menuToggle.classList.remove("active");
-      menuToggle.setAttribute("aria-expanded", "false");
-      mobileMenu.setAttribute("aria-hidden", "true");
-      mobileMenu.classList.remove("show");
-      setTimeout(() => {
-        if (!mobileMenu.classList.contains("show")) {
-          mobileMenu.style.display = "none";
-        }
-      }, 300);
-      document.body.style.overflow = "auto";
-    }
+    menuToggle.classList.toggle("active", shouldOpen);
+    menuToggle.setAttribute("aria-expanded", String(shouldOpen));
+    mobileMenu.classList.toggle("show", shouldOpen);
+    mobileMenu.setAttribute("aria-hidden", String(!shouldOpen));
   }
 
   global.toggleMenu = toggleMenu;
@@ -143,7 +155,7 @@
   }
 
   // =========================================================================
-  // RENDERER HALAMAN MY PROFILE (index.html) — 11 KELOMPOK
+  // RENDERER HALAMAN MY PROFILE (index.html)
   // =========================================================================
 
   function renderProfileHero(state) {
@@ -153,6 +165,7 @@
     const summary = bio.summary || "";
 
     const brandEl = document.getElementById("nav-brand");
+    const avatarImg = document.getElementById("hero-avatar-img");
     const initialsEl = document.getElementById("hero-initials");
     const nameEl = document.getElementById("hero-name");
     const headlineEl = document.getElementById("hero-headline");
@@ -160,7 +173,34 @@
     const footerEl = document.getElementById("footer-text");
 
     if (brandEl) brandEl.textContent = bio.nickName || bio.fullName || "Profile.";
-    if (initialsEl) initialsEl.textContent = getInitials(bio.fullName || displayName);
+
+    // Avatar dengan dukungan path repo, URL, atau data-URL + fallback ke inisial
+    const showAvatarSetting = APP().isBiodataVisible("avatar", "profileResume", state);
+    const safeAvatarUrl = showAvatarSetting ? sanitizeUrl(bio.avatar) : "";
+
+    if (initialsEl) {
+      initialsEl.textContent = getInitials(bio.fullName || displayName);
+    }
+
+    if (avatarImg && initialsEl) {
+      if (safeAvatarUrl) {
+        avatarImg.onload = () => {
+          avatarImg.hidden = false;
+          initialsEl.hidden = true;
+        };
+        avatarImg.onerror = () => {
+          avatarImg.hidden = true;
+          initialsEl.hidden = false;
+        };
+        avatarImg.src = safeAvatarUrl;
+        avatarImg.alt = `Foto ${displayName}`;
+      } else {
+        avatarImg.removeAttribute("src");
+        avatarImg.hidden = true;
+        initialsEl.hidden = false;
+      }
+    }
+
     if (nameEl) nameEl.textContent = displayName;
     if (headlineEl) {
       headlineEl.textContent = headline;
@@ -182,6 +222,28 @@
         APP().exportTxt(APP().getState(), "profile.txt");
       });
     }
+  }
+
+  function renderWhatsAppFab(state) {
+    const fab = document.getElementById("whatsapp-fab");
+    if (!fab) return;
+
+    const bio = state.profile.bio.data || {};
+    const enabled = Boolean(bio.whatsappEnabled);
+    const waNumber = normalizeWhatsappNumber(bio.whatsappNumber || bio.phone);
+
+    if (!enabled || !waNumber) {
+      fab.hidden = true;
+      return;
+    }
+
+    const msg = String(bio.whatsappMessage || "").trim();
+    const waUrl = msg
+      ? `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/${waNumber}`;
+
+    fab.href = waUrl;
+    fab.hidden = false;
   }
 
   function renderProfileBiodata(state) {
@@ -214,17 +276,9 @@
       .join("");
   }
 
-  function renderSingleSectionHtml(sectionKey, state) {
-    const sec = state.profile[sectionKey];
-    const meta = APP().SECTION_META[sectionKey];
-    if (!sec || !meta) return "";
-
-    const iconName = sec.icon || meta.icon;
-    const title = meta.title;
-
-    // 1. BIO
+  function renderSectionItemsMarkup(sectionKey, items, state) {
     if (sectionKey === "bio") {
-      const d = sec.data || {};
+      const d = state.profile.bio.data || {};
       const rows = [
         ["Full Name", APP().formatFullNameWithTitle(d)],
         ["Nick Name", d.nickName],
@@ -244,40 +298,29 @@
       ].filter(([, val]) => val && String(val).trim() !== "");
 
       return `
-        <section id="sec-bio" class="section profile-group-section">
-          <h2 class="section-title">${iconTag(iconName)}<span>${escapeHtml(title)}</span></h2>
-          ${d.summary ? `<p class="group-lead">${escapeHtml(d.summary)}</p>` : ""}
-          <div class="bio-detail-grid">
-            ${rows
-              .map(
-                ([label, val]) => `
-                  <div class="bio-detail-item">
-                    <span class="detail-label">${escapeHtml(label)}</span>
-                    <span class="detail-val">${escapeHtml(val)}</span>
-                  </div>
-                `
-              )
-              .join("")}
-          </div>
-        </section>
+        ${d.summary ? `<p class="group-lead">${escapeHtml(d.summary)}</p>` : ""}
+        <div class="bio-detail-grid">
+          ${rows
+            .map(
+              ([label, val]) => `
+                <div class="bio-detail-item">
+                  <span class="detail-label">${escapeHtml(label)}</span>
+                  <span class="detail-val">${escapeHtml(val)}</span>
+                </div>
+              `
+            )
+            .join("")}
+        </div>
       `;
     }
 
-    const items = Array.isArray(sec.items) ? sec.items : [];
     if (!items.length) {
-      return `
-        <section id="sec-${escapeHtml(sectionKey)}" class="section profile-group-section">
-          <h2 class="section-title">${iconTag(iconName)}<span>${escapeHtml(title)}</span></h2>
-          <p class="empty-note">Belum ada data pada bagian ${escapeHtml(title)}.</p>
-        </section>
-      `;
+      const title = APP().SECTION_META[sectionKey]?.title || sectionKey;
+      return `<p class="empty-note">Belum ada data pada bagian ${escapeHtml(title)}.</p>`;
     }
 
-    let bodyHtml = "";
-
-    // 2. EDUCATION (Formal vs Informal)
     if (sectionKey === "education") {
-      bodyHtml = `<div class="timeline">${items
+      return `<div class="timeline">${items
         .map((edu) => {
           const isFormal = edu.type !== "informal";
           const period = [edu.entryYear, edu.graduationYear].filter(Boolean).join(" - ");
@@ -299,9 +342,8 @@
         .join("")}</div>`;
     }
 
-    // 3. EXPERIENCE (role = Job Title)
-    else if (sectionKey === "experience") {
-      bodyHtml = `<div class="timeline">${items
+    if (sectionKey === "experience") {
+      return `<div class="timeline">${items
         .map((exp) => {
           const endLabel = exp.isCurrent ? "Present" : exp.endDate || "";
           const period = [exp.startDate, endLabel].filter(Boolean).join(" - ");
@@ -321,9 +363,8 @@
         .join("")}</div>`;
     }
 
-    // 4. SKILL
-    else if (sectionKey === "skill") {
-      bodyHtml = `<div class="skills-grid">${items
+    if (sectionKey === "skill") {
+      return `<div class="skills-grid">${items
         .map((sk) => {
           const metaText = [sk.category, sk.level].filter(Boolean).join(" • ");
           return `
@@ -336,9 +377,8 @@
         .join("")}</div>`;
     }
 
-    // 5. ACHIEVEMENT (dengan credentialId & newsUrl)
-    else if (sectionKey === "achievement") {
-      bodyHtml = `<div class="card-list">${items
+    if (sectionKey === "achievement") {
+      return `<div class="card-list">${items
         .map((ach) => {
           const credUrl = sanitizeUrl(ach.credentialId);
           const newsUrl = sanitizeUrl(ach.newsUrl);
@@ -370,9 +410,8 @@
         .join("")}</div>`;
     }
 
-    // 6. COURSE & TRAINING
-    else if (sectionKey === "courseTraining") {
-      bodyHtml = `<div class="card-list">${items
+    if (sectionKey === "courseTraining") {
+      return `<div class="card-list">${items
         .map((crs) => `
           <article class="list-card">
             <h3>${escapeHtml(crs.title || "")}</h3>
@@ -387,9 +426,8 @@
         .join("")}</div>`;
     }
 
-    // 7. LANGUAGE
-    else if (sectionKey === "language") {
-      bodyHtml = `<div class="language-grid">${items
+    if (sectionKey === "language") {
+      return `<div class="language-grid">${items
         .map((lng) => {
           const testInfo = [lng.testName, lng.testScore].filter(Boolean).join(": ");
           return `
@@ -405,9 +443,8 @@
         .join("")}</div>`;
     }
 
-    // 8. ORGANIZATION (memakai period)
-    else if (sectionKey === "organization") {
-      bodyHtml = `<div class="timeline">${items
+    if (sectionKey === "organization") {
+      return `<div class="timeline">${items
         .map((org) => `
           <article class="timeline-item">
             <h3>${escapeHtml(org.organizationName || "")}</h3>
@@ -421,8 +458,7 @@
         .join("")}</div>`;
     }
 
-    // 9. PROJECT
-    else if (sectionKey === "project") {
+    if (sectionKey === "project") {
       const techList = (t) =>
         Array.isArray(t)
           ? t
@@ -431,7 +467,7 @@
               .map((s) => s.trim())
               .filter(Boolean);
 
-      bodyHtml = `<div class="projects-grid">${items
+      return `<div class="projects-grid">${items
         .map((prj) => {
           const safeUrl = sanitizeUrl(prj.url);
           const techs = techList(prj.techStack);
@@ -459,9 +495,8 @@
         .join("")}</div>`;
     }
 
-    // 10. INTEREST
-    else if (sectionKey === "interest") {
-      bodyHtml = `<div class="interests-list">${items
+    if (sectionKey === "interest") {
+      return `<div class="interests-list">${items
         .map((intr) => `
           <div class="interest-chip">
             <strong>${escapeHtml(intr.name || "")}</strong>
@@ -471,9 +506,8 @@
         .join("")}</div>`;
     }
 
-    // 11. SOCIAL MEDIA
-    else if (sectionKey === "socialMedia") {
-      bodyHtml = `<div class="social-grid">${items
+    if (sectionKey === "socialMedia") {
+      return `<div class="social-grid">${items
         .map((soc) => {
           const safeUrl = sanitizeUrl(soc.url);
           return `
@@ -491,10 +525,75 @@
         .join("")}</div>`;
     }
 
+    return "";
+  }
+
+  function renderSingleSectionHtml(sectionKey, state) {
+    const sec = state.profile[sectionKey];
+    const meta = APP().SECTION_META[sectionKey];
+    if (!sec || !meta) return "";
+
+    const iconName = sec.icon || meta.icon;
+    const title = meta.title;
+    const isExpanded = Boolean(profileUiState.expandedSections[sectionKey]);
+    const itemsPerPage = APP().getItemsPerPage(state);
+
+    const allItems = sectionKey === "bio" ? [] : (Array.isArray(sec.items) ? sec.items : []);
+    const totalCount = sectionKey === "bio" ? 1 : allItems.length;
+    const visibleItems = sectionKey === "bio" ? [] : allItems.slice(0, itemsPerPage);
+    const hasMore = sectionKey !== "bio" && allItems.length > itemsPerPage;
+
+    const bodyHtml = renderSectionItemsMarkup(sectionKey, visibleItems, state);
+
+    const countBadge =
+      sectionKey !== "bio"
+        ? `<span class="section-count-badge">${totalCount}</span>`
+        : "";
+
+    const loadMoreBtnHtml =
+      isExpanded && hasMore
+        ? `
+          <div class="section-load-more-bar">
+            <button type="button" class="btn-load-more-modal" data-open-pagination-modal="${escapeHtml(sectionKey)}">
+              <span>Load More (${allItems.length} item &bull; Halaman 1/${Math.ceil(allItems.length / itemsPerPage)})</span>
+              <i data-lucide="arrow-up-right" class="ui-icon"></i>
+            </button>
+          </div>
+        `
+        : "";
+
     return `
-      <section id="sec-${escapeHtml(sectionKey)}" class="section profile-group-section">
-        <h2 class="section-title">${iconTag(iconName)}<span>${escapeHtml(title)}</span></h2>
-        ${bodyHtml}
+      <section
+        id="sec-${escapeHtml(sectionKey)}"
+        data-profile-section="${escapeHtml(sectionKey)}"
+        class="section profile-group-section collapsible-section ${isExpanded ? "is-expanded" : "is-collapsed"}"
+      >
+        <button
+          type="button"
+          class="collapsible-header"
+          data-toggle-section="${escapeHtml(sectionKey)}"
+          aria-expanded="${String(isExpanded)}"
+        >
+          <span class="collapsible-title-group">
+            ${iconTag(iconName, "section-icon")}
+            <span class="collapsible-title-text">${escapeHtml(title)}</span>
+            ${countBadge}
+          </span>
+          <span class="collapsible-chevron-wrap">
+            <span class="collapsible-state-label">${isExpanded ? "Tutup" : "Preview"}</span>
+            <i data-lucide="chevron-down" class="collapsible-chevron"></i>
+          </span>
+        </button>
+
+        <div class="collapsible-body-wrapper">
+          <div class="collapsible-content">
+            ${bodyHtml}
+            ${loadMoreBtnHtml}
+          </div>
+          <div class="collapsible-gradient-fade" data-toggle-section="${escapeHtml(sectionKey)}" title="Klik untuk menampilkan seluruh bagian ${escapeHtml(title)}">
+            <span class="fade-hint-pill">Klik untuk baca selengkapnya</span>
+          </div>
+        </div>
       </section>
     `;
   }
@@ -503,28 +602,252 @@
     const container = document.getElementById("profile-sections-container");
     if (!container) return;
 
-    const order = [
-      "bio",
-      "education",
-      "experience",
-      "skill",
-      "achievement",
-      "courseTraining",
-      "language",
-      "organization",
-      "project",
-      "interest",
-      "socialMedia"
-    ];
+    container.innerHTML = SECTION_ORDER.map((key) => renderSingleSectionHtml(key, state)).join("");
+  }
 
-    container.innerHTML = order.map((key) => renderSingleSectionHtml(key, state)).join("");
+  // =========================================================================
+  // MODAL PAGINATION UNTUK "LOAD MORE" (DEFAULT 7 DATA PER HALAMAN)
+  // =========================================================================
+
+  function openPaginationModal(sectionKey, page = 1) {
+    const modal = document.getElementById("section-pagination-modal");
+    if (!modal || !APP()) return;
+
+    profileUiState.modalSectionKey = sectionKey;
+    profileUiState.modalPage = Math.max(1, page);
+    renderPaginationModalContent();
+
+    modal.hidden = false;
+    document.body.style.overflow = "hidden";
+    refreshIcons();
+  }
+
+  function closePaginationModal() {
+    const modal = document.getElementById("section-pagination-modal");
+    if (!modal) return;
+    modal.hidden = true;
+    profileUiState.modalSectionKey = null;
+    document.body.style.overflow = "";
+  }
+
+  function renderPaginationModalContent() {
+    const sectionKey = profileUiState.modalSectionKey;
+    if (!sectionKey) return;
+
+    const state = APP().getState();
+    const sec = state.profile[sectionKey];
+    const meta = APP().SECTION_META[sectionKey];
+    if (!sec || !meta) return;
+
+    const items = Array.isArray(sec.items) ? sec.items : [];
+    const perPage = APP().getItemsPerPage(state);
+    const totalPages = Math.max(1, Math.ceil(items.length / perPage));
+    const currentPage = Math.min(Math.max(1, profileUiState.modalPage), totalPages);
+    profileUiState.modalPage = currentPage;
+
+    const startIdx = (currentPage - 1) * perPage;
+    const pageItems = items.slice(startIdx, startIdx + perPage);
+
+    const iconEl = document.getElementById("pg-modal-icon");
+    const titleEl = document.getElementById("pg-modal-title");
+    const subEl = document.getElementById("pg-modal-subtitle");
+    const bodyEl = document.getElementById("pg-modal-body");
+    const footerEl = document.getElementById("pg-modal-footer");
+
+    if (iconEl) iconEl.innerHTML = iconTag(sec.icon || meta.icon, "section-icon");
+    if (titleEl) titleEl.textContent = meta.title;
+    if (subEl) {
+      const fromNum = items.length ? startIdx + 1 : 0;
+      const toNum = Math.min(startIdx + perPage, items.length);
+      subEl.textContent = `Menampilkan ${fromNum}–${toNum} dari ${items.length} data (${perPage} per halaman)`;
+    }
+
+    if (bodyEl) {
+      bodyEl.innerHTML = renderSectionItemsMarkup(sectionKey, pageItems, state);
+      bodyEl.scrollTop = 0;
+    }
+
+    if (footerEl) {
+      const pagesHtml = [];
+      for (let p = 1; p <= totalPages; p += 1) {
+        pagesHtml.push(
+          `<button type="button" class="pg-page-btn ${p === currentPage ? "is-active" : ""}" data-pg-goto="${p}">${p}</button>`
+        );
+      }
+
+      footerEl.innerHTML = `
+        <button type="button" class="pg-nav-btn" data-pg-goto="${currentPage - 1}" ${currentPage <= 1 ? "disabled" : ""}>← Prev</button>
+        <div class="pg-page-numbers">${pagesHtml.join("")}</div>
+        <button type="button" class="pg-nav-btn" data-pg-goto="${currentPage + 1}" ${currentPage >= totalPages ? "disabled" : ""}>Next →</button>
+      `;
+    }
+  }
+
+  // =========================================================================
+  // FLOATING TABLE OF CONTENTS (ToC) + SCROLLSPY + ANCHOR NAVIGATION
+  // =========================================================================
+
+  function renderFloatingToc(state) {
+    const listEl = document.getElementById("floating-toc-list");
+    if (!listEl) return;
+
+    listEl.innerHTML = SECTION_ORDER.map((key) => {
+      const meta = APP().SECTION_META[key];
+      const sec = state.profile[key];
+      const isActive = profileUiState.activeTocSection === key;
+      return `
+        <li>
+          <a
+            href="#sec-${escapeHtml(key)}"
+            class="toc-link ${isActive ? "is-active" : ""}"
+            data-toc-target="${escapeHtml(key)}"
+          >
+            ${iconTag(sec?.icon || meta.icon, "toc-icon")}
+            <span>${escapeHtml(meta.title)}</span>
+          </a>
+        </li>
+      `;
+    }).join("");
+
+    const expandAllBtn = document.getElementById("toc-expand-all-btn");
+    if (expandAllBtn) {
+      const allOpen = SECTION_ORDER.every((k) => Boolean(profileUiState.expandedSections[k]));
+      expandAllBtn.textContent = allOpen ? "Tutup Semua" : "Buka Semua";
+    }
+  }
+
+  function updateScrollSpyHighlight() {
+    const sections = document.querySelectorAll("[data-profile-section]");
+    if (!sections.length) return;
+
+    const offset = 150;
+    let currentKey = SECTION_ORDER[0];
+
+    sections.forEach((sec) => {
+      const rect = sec.getBoundingClientRect();
+      if (rect.top <= offset) {
+        currentKey = sec.getAttribute("data-profile-section") || currentKey;
+      }
+    });
+
+    if (profileUiState.activeTocSection !== currentKey) {
+      profileUiState.activeTocSection = currentKey;
+      document.querySelectorAll(".toc-link").forEach((link) => {
+        link.classList.toggle("is-active", link.getAttribute("data-toc-target") === currentKey);
+      });
+    }
+  }
+
+  function bindProfilePageEvents() {
+    const container = document.getElementById("profile-sections-container");
+    if (container && !container.dataset.bound) {
+      container.dataset.bound = "1";
+      container.addEventListener("click", (e) => {
+        const modalBtn = e.target.closest("[data-open-pagination-modal]");
+        if (modalBtn) {
+          const secKey = modalBtn.getAttribute("data-open-pagination-modal");
+          openPaginationModal(secKey, 1);
+          return;
+        }
+
+        const toggleEl = e.target.closest("[data-toggle-section]");
+        if (toggleEl) {
+          const secKey = toggleEl.getAttribute("data-toggle-section");
+          profileUiState.expandedSections[secKey] = !profileUiState.expandedSections[secKey];
+          renderProfileSections(APP().getState());
+          renderFloatingToc(APP().getState());
+          refreshIcons();
+        }
+      });
+    }
+
+    const modal = document.getElementById("section-pagination-modal");
+    if (modal && !modal.dataset.bound) {
+      modal.dataset.bound = "1";
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal || e.target.closest("#pg-modal-close")) {
+          closePaginationModal();
+          return;
+        }
+        const pageBtn = e.target.closest("[data-pg-goto]");
+        if (pageBtn && !pageBtn.disabled) {
+          const nextPage = parseInt(pageBtn.getAttribute("data-pg-goto"), 10);
+          if (Number.isFinite(nextPage)) {
+            profileUiState.modalPage = nextPage;
+            renderPaginationModalContent();
+            refreshIcons();
+          }
+        }
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !modal.hidden) {
+          closePaginationModal();
+        }
+      });
+    }
+
+    const tocAside = document.getElementById("floating-toc");
+    if (tocAside && !tocAside.dataset.bound) {
+      tocAside.dataset.bound = "1";
+
+      const tocToggleBtn = document.getElementById("toc-mobile-toggle");
+      if (tocToggleBtn) {
+        tocToggleBtn.addEventListener("click", () => {
+          const isOpen = tocAside.classList.toggle("is-open");
+          tocToggleBtn.setAttribute("aria-expanded", String(isOpen));
+        });
+      }
+
+      const expandAllBtn = document.getElementById("toc-expand-all-btn");
+      if (expandAllBtn) {
+        expandAllBtn.addEventListener("click", () => {
+          const allOpen = SECTION_ORDER.every((k) => Boolean(profileUiState.expandedSections[k]));
+          const nextVal = !allOpen;
+          SECTION_ORDER.forEach((k) => {
+            profileUiState.expandedSections[k] = nextVal;
+          });
+          renderProfileSections(APP().getState());
+          renderFloatingToc(APP().getState());
+          refreshIcons();
+        });
+      }
+
+      tocAside.addEventListener("click", (e) => {
+        const link = e.target.closest("[data-toc-target]");
+        if (!link) return;
+
+        const targetKey = link.getAttribute("data-toc-target");
+        if (!profileUiState.expandedSections[targetKey]) {
+          profileUiState.expandedSections[targetKey] = true;
+          renderProfileSections(APP().getState());
+          refreshIcons();
+        }
+
+        profileUiState.activeTocSection = targetKey;
+        renderFloatingToc(APP().getState());
+        refreshIcons();
+
+        tocAside.classList.remove("is-open");
+        if (tocToggleBtn) tocToggleBtn.setAttribute("aria-expanded", "false");
+      });
+    }
+
+    if (!scrollSpyBound) {
+      scrollSpyBound = true;
+      global.addEventListener("scroll", updateScrollSpyHighlight, { passive: true });
+    }
   }
 
   function renderIndexPage(state) {
+    bindProfilePageEvents();
     renderSharedLinkBanner(state);
     renderProfileHero(state);
+    renderWhatsAppFab(state);
     renderProfileBiodata(state);
     renderProfileSections(state);
+    renderFloatingToc(state);
+    updateScrollSpyHighlight();
     refreshIcons();
   }
 
@@ -533,13 +856,18 @@
   // =========================================================================
 
   const studioUiState = {
-    activeTab: "edit", // "edit" | "resume" | "coverLetter"
-    activeGroup: "bio", // salah satu dari 11 kelompok
-    resumeTemplate: "clean-modern", // "clean-modern" | "classic-formal" | "compact"
-    coverLetterTemplate: "formal-standard" // "formal-standard" | "modern-clean"
+    activeTab: "edit",
+    activeGroup: "bio",
+    resumeTemplate: "clean-modern",
+    coverLetterTemplate: "formal-standard"
   };
 
   function renderStudioSettingsTable(state) {
+    const perPageInput = document.getElementById("studio-items-per-page");
+    if (perPageInput && document.activeElement !== perPageInput) {
+      perPageInput.value = APP().getItemsPerPage(state);
+    }
+
     const tbody = document.getElementById("settings-biodata-tbody");
     if (!tbody) return;
 
@@ -575,37 +903,21 @@
     const tabsContainer = document.getElementById("studio-group-tabs");
     if (!tabsContainer) return;
 
-    const keys = [
-      "bio",
-      "education",
-      "experience",
-      "skill",
-      "achievement",
-      "courseTraining",
-      "language",
-      "organization",
-      "project",
-      "interest",
-      "socialMedia"
-    ];
-
-    tabsContainer.innerHTML = keys
-      .map((key) => {
-        const meta = APP().SECTION_META[key];
-        const secIcon = state.profile[key]?.icon || meta.icon;
-        const isActive = studioUiState.activeGroup === key;
-        return `
-          <button
-            type="button"
-            class="studio-group-btn ${isActive ? "is-active" : ""}"
-            data-group-tab="${escapeHtml(key)}"
-          >
-            ${iconTag(secIcon)}
-            <span>${escapeHtml(meta.title)}</span>
-          </button>
-        `;
-      })
-      .join("");
+    tabsContainer.innerHTML = SECTION_ORDER.map((key) => {
+      const meta = APP().SECTION_META[key];
+      const secIcon = state.profile[key]?.icon || meta.icon;
+      const isActive = studioUiState.activeGroup === key;
+      return `
+        <button
+          type="button"
+          class="studio-group-btn ${isActive ? "is-active" : ""}"
+          data-group-tab="${escapeHtml(key)}"
+        >
+          ${iconTag(secIcon)}
+          <span>${escapeHtml(meta.title)}</span>
+        </button>
+      `;
+    }).join("");
   }
 
   function getItemTitlePreview(sectionKey, item) {
@@ -664,6 +976,10 @@
         </div>
         ${iconControlHtml}
         <form id="studio-bio-form" class="studio-form-grid">
+          <label class="full-span">
+            Profile Photo / Avatar (Path Repo ./assets/avatar.jpg, URL, atau Data-URL)
+            <input type="text" name="avatar" value="${escapeHtml(b.avatar)}" placeholder="./assets/avatar.jpg atau https://..." />
+          </label>
           <label>Full Name <input type="text" name="fullName" value="${escapeHtml(b.fullName)}" /></label>
           <label>Nick Name <input type="text" name="nickName" value="${escapeHtml(b.nickName)}" /></label>
           <label>Professional Title <input type="text" name="professionalTitle" value="${escapeHtml(b.professionalTitle)}" placeholder="contoh: S.Kom. atau Ir." /></label>
@@ -688,6 +1004,23 @@
           <label>Email <input type="email" name="email" value="${escapeHtml(b.email)}" /></label>
           <label>Last Education <input type="text" name="lastEducation" value="${escapeHtml(b.lastEducation)}" /></label>
           <label class="full-span">Address <input type="text" name="address" value="${escapeHtml(b.address)}" /></label>
+
+          <div class="full-span sub-form-box">
+            <h4>WhatsApp Floating Action Button</h4>
+            <div class="studio-form-grid">
+              <label class="checkbox-inline full-span">
+                <input type="checkbox" name="whatsappEnabled" ${b.whatsappEnabled ? "checked" : ""} />
+                Tampilkan Tombol WhatsApp Melayang di Halaman Profil
+              </label>
+              <label>Nomor WhatsApp (Format Internasional, misal: 6281234567890)
+                <input type="text" name="whatsappNumber" value="${escapeHtml(b.whatsappNumber)}" placeholder="6281234567890" />
+              </label>
+              <label>Pesan Sapaan Awal (Opsional)
+                <input type="text" name="whatsappMessage" value="${escapeHtml(b.whatsappMessage)}" placeholder="Halo, saya ingin terhubung..." />
+              </label>
+            </div>
+          </div>
+
           <label class="full-span">
             Signature (URL / Path Repo / Data-URL — khusus Job Application Letter)
             <input type="text" name="signature" value="${escapeHtml(b.signature)}" placeholder="./assets/signature.png atau URL gambar" />
@@ -939,7 +1272,7 @@
     if (!previewEl) return;
 
     const safeSigUrl = sanitizeUrl(bio.signature);
-    const showSignature = (cl.includeSignature !== false) && Boolean(safeSigUrl);
+    const showSignature = cl.includeSignature !== false && Boolean(safeSigUrl);
     const bodyParagraphs = String(cl.body || "")
       .split(/\n{2,}/)
       .map((p) => p.trim())
@@ -1066,6 +1399,11 @@
     });
 
     studioRoot.addEventListener("change", (e) => {
+      if (e.target && e.target.id === "studio-items-per-page") {
+        APP().updateItemsPerPage(e.target.value);
+        return;
+      }
+
       const visCheckbox = e.target.closest("[data-vis-key]");
       if (visCheckbox) {
         const key = visCheckbox.getAttribute("data-vis-key");
@@ -1102,6 +1440,7 @@
         e.preventDefault();
         const fd = new FormData(e.target);
         APP().updateBio({
+          avatar: fd.get("avatar") || "",
           fullName: fd.get("fullName") || "",
           nickName: fd.get("nickName") || "",
           professionalTitle: fd.get("professionalTitle") || "",
@@ -1121,6 +1460,9 @@
           email: fd.get("email") || "",
           lastEducation: fd.get("lastEducation") || "",
           address: fd.get("address") || "",
+          whatsappEnabled: fd.get("whatsappEnabled") === "on",
+          whatsappNumber: fd.get("whatsappNumber") || "",
+          whatsappMessage: fd.get("whatsappMessage") || "",
           signature: fd.get("signature") || ""
         });
         return;

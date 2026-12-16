@@ -26,7 +26,7 @@
         </div>
     </div>
 
-    <!-- Navigasi Desktop -->
+    <!-- Navigasi Desktop & Hamburger Mobile -->
     <nav class="nav-desktop" aria-label="Navigasi Studio">
         <div class="nav-container">
             <a href="studio.html" class="logo">Studio.</a>
@@ -36,31 +36,37 @@
                 <li><a href="#settings-card">Settings</a></li>
                 <li><a href="index.html" class="nav-cta">Lihat Profil Publik</a></li>
             </ul>
+            <button
+                id="menu-toggle"
+                class="hamburger-btn"
+                type="button"
+                onclick="toggleMenu()"
+                aria-label="Buka Menu Navigasi"
+                aria-expanded="false"
+                aria-controls="mobile-menu"
+            >
+                <span class="bar"></span>
+                <span class="bar"></span>
+                <span class="bar"></span>
+            </button>
+        </div>
+
+        <div id="mobile-menu" class="mobile-nav-drawer" aria-hidden="true">
+            <ul class="mobile-nav-list">
+                <li><a href="index.html" onclick="toggleMenu(false)">My Profile</a></li>
+                <li><a href="#portability-card" onclick="toggleMenu(false)">Backup &amp; Share</a></li>
+                <li><a href="#settings-card" onclick="toggleMenu(false)">Settings</a></li>
+                <li><a href="studio.html" onclick="toggleMenu(false)" class="mobile-nav-cta">Studio</a></li>
+            </ul>
         </div>
     </nav>
 
-    <!-- Overlay Navigasi Mobile -->
-    <div id="mobile-menu" class="mobile-overlay" aria-hidden="true">
-        <ul class="mobile-links">
-            <li><a href="index.html" onclick="toggleMenu()">My Profile</a></li>
-            <li><a href="#portability-card" onclick="toggleMenu()">Backup &amp; Share</a></li>
-            <li><a href="#settings-card" onclick="toggleMenu()">Settings</a></li>
-            <li><a href="studio.html" onclick="toggleMenu()">Studio</a></li>
-        </ul>
-    </div>
-
     <main id="studio-app" class="content-wrapper">
-
-        <button id="menu-toggle" class="bubble-menu-btn" type="button" onclick="toggleMenu()" aria-label="Toggle Menu" aria-expanded="false">
-            <span class="bar"></span>
-            <span class="bar"></span>
-            <span class="bar"></span>
-        </button>
 
         <div class="studio-header-bar">
             <div>
                 <h1>Workspace Studio</h1>
-                <p class="subtitle">Kelola 11 kelompok profil, visibilitas biodata, Resume, dan Cover Letter.</p>
+                <p class="subtitle">Kelola 11 kelompok profil, visibilitas biodata, pagination, Resume, dan Cover Letter.</p>
             </div>
             <div class="hero-actions">
                 <a href="index.html" class="btn-secondary-action">Kembali ke My Profile</a>
@@ -74,7 +80,7 @@
             <button type="button" class="studio-tab-btn" data-studio-tab="coverLetter" role="tab">Cover Letter</button>
         </div>
 
-        <!-- PANEL 1: EDIT 11 KELOMPOK + SETTINGS 3 KOLOM + BACKUP/RESTORE & SHARE LINK -->
+        <!-- PANEL 1: EDIT 11 KELOMPOK + SETTINGS + BACKUP/RESTORE & SHARE LINK -->
         <div data-studio-panel="edit">
 
             <!-- Editor 11 Kelompok Profil -->
@@ -87,18 +93,27 @@
                 <div id="studio-group-editor"></div>
             </section>
 
-            <!-- Global Visibility Settings (Tabel 3 Kolom) -->
+            <!-- Global Visibility & Pagination Settings -->
             <section id="settings-card" class="section settings-section">
                 <h2 class="section-title">
                     <span class="section-icon" data-lucide="sliders-horizontal"></span>
-                    <span>Global Visibility Settings (Biodata)</span>
+                    <span>Global Visibility &amp; Display Settings</span>
                 </h2>
-                <p class="group-lead">Atur item biodata mana yang tampil pada <strong>Profile &amp; Resume</strong> dan <strong>Cover Letter</strong>.</p>
+
+                <div class="pagination-setting-box">
+                    <label for="studio-items-per-page">
+                        <strong>Jumlah Data per Halaman (Pagination Modal / Load More):</strong>
+                        <span class="setting-hint">Default 7 item per halaman saat membuka jendela "Load More" di halaman profil.</span>
+                    </label>
+                    <input type="number" id="studio-items-per-page" min="1" max="100" value="7">
+                </div>
+
+                <p class="group-lead">Atur item biodata dan avatar yang tampil pada <strong>Profile &amp; Resume</strong> dan <strong>Cover Letter</strong>.</p>
                 <div class="settings-table-wrap">
                     <table class="settings-table">
                         <thead>
                             <tr>
-                                <th>Biodata Item</th>
+                                <th>Biodata / Profile Item</th>
                                 <th class="col-center">Profile &amp; Resume</th>
                                 <th class="col-center">Cover Letter</th>
                             </tr>

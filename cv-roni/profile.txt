@@ -1,13 +1,15 @@
 {
   "meta": {
-    "schemaVersion": "1.4",
-    "updatedAt": "2026-12-16T16:59:00+08:00"
+    "schemaVersion": "1.5",
+    "updatedAt": "2026-12-16T18:30:00Z"
   },
   "settings": {
+    "itemsPerPage": 7,
     "biodataVisibility": [
       { "key": "fullName", "label": "Full Name", "profileResume": true, "coverLetter": true },
       { "key": "nickName", "label": "Nick Name", "profileResume": false, "coverLetter": false },
       { "key": "professionalTitle", "label": "Professional Title", "profileResume": true, "coverLetter": true },
+      { "key": "avatar", "label": "Profile Avatar / Photo", "profileResume": true, "coverLetter": false },
       { "key": "cityOfBirth", "label": "City of Birth", "profileResume": true, "coverLetter": true },
       { "key": "placeOfBirth", "label": "Place of Birth", "profileResume": false, "coverLetter": false },
       { "key": "dateOfBirth", "label": "Date of Birth", "profileResume": true, "coverLetter": true },
@@ -26,48 +28,52 @@
     "bio": {
       "icon": "user",
       "data": {
-        "fullName": "Raka Aditya Pratama",
-        "nickName": "Raka",
+        "avatar": "./assets/avatar.jpg",
+        "fullName": "Nama Lengkap Anda",
+        "nickName": "Panggilan",
         "professionalTitle": "S.Kom.",
         "titlePosition": "suffix",
-        "headline": "Frontend Engineer & Static Web Builder",
-        "summary": "Profil imajinatif yang berfokus pada pengembangan antarmuka web cepat, ringan, dan mudah dipindahkan tanpa ketergantungan server.",
+        "headline": "Frontend Web Developer & UI Enthusiast",
+        "summary": "Pengembang web yang berfokus pada antarmuka responsif, arsitektur ringan berbasis client-side, dan pengalaman pengguna yang bersih.",
         "cityOfBirth": "Banjarbaru",
-        "placeOfBirth": "Klinik Harapan Bunda",
-        "dateOfBirth": "1998-08-17",
+        "placeOfBirth": "RSUD Ratu Zalecha",
+        "dateOfBirth": "1999-05-14",
         "gender": "Laki-laki",
         "religion": "Islam",
         "maritalStatus": "Belum Menikah",
         "nationality": "Indonesia",
-        "heightCm": 174,
-        "weightKg": 66,
-        "phone": "+62 851-0000-1234",
-        "email": "raka.pratama.fiktif@example.com",
-        "address": "Jl. Mawar No. 24, Banjarbaru, Kalimantan Selatan",
-        "lastEducation": "S1 Ilmu Komputer",
-        "signature": "./assets/signature-sample.png"
+        "heightCm": 172,
+        "weightKg": 65,
+        "phone": "+62 812-3456-7890",
+        "whatsappEnabled": true,
+        "whatsappNumber": "6281234567890",
+        "whatsappMessage": "Halo, saya tertarik terhubung setelah melihat profil portofolio Anda.",
+        "email": "nama.anda@email.com",
+        "address": "Banjarbaru, Kalimantan Selatan, Indonesia",
+        "lastEducation": "S1 Teknik Informatika",
+        "signature": "./assets/signature.png"
       }
     },
     "education": {
       "icon": "graduation-cap",
       "items": [
         {
-          "id": "edu-fiktif-1",
+          "id": "edu-1",
           "type": "formal",
-          "schoolOrCampus": "Universitas Nusantara Imajinasi",
-          "department": "Ilmu Komputer",
-          "entryYear": "2016",
-          "graduationYear": "2020",
-          "score": "3.82 / 4.00",
-          "note": "Tugas akhir tentang optimasi aplikasi web statis berbasis browser."
+          "schoolOrCampus": "Universitas Lambung Mangkurat",
+          "department": "Teknik Informatika",
+          "entryYear": "2017",
+          "graduationYear": "2021",
+          "score": "3.78 / 4.00",
+          "note": "Fokus pada rekayasa perangkat lunak dan pengembangan sistem berbasis web."
         },
         {
-          "id": "edu-fiktif-2",
+          "id": "edu-2",
           "type": "informal",
-          "schoolOrCampus": "Akademi Desain & Antarmuka Mandiri",
-          "entryYear": "2021",
-          "graduationYear": "2021",
-          "note": "Workshop tata letak adaptif, tipografi, dan alur kerja dokumen digital."
+          "schoolOrCampus": "Kursus & Bootcamp Pengembangan Web",
+          "entryYear": "2022",
+          "graduationYear": "2022",
+          "note": "Pelatihan intensif tata letak responsif dan manajemen state sisi klien."
         }
       ]
     },
@@ -75,15 +81,15 @@
       "icon": "briefcase",
       "items": [
         {
-          "id": "exp-fiktif-1",
-          "role": "Frontend Developer",
-          "company": "CV Karsa Digital Abstrak",
+          "id": "exp-1",
+          "role": "Frontend Web Developer",
+          "company": "PT Solusi Digital Nusantara",
           "employmentType": "Full-time",
-          "location": "Remote / Banjarbaru",
-          "startDate": "2021-06",
+          "location": "Banjarbaru / Remote",
+          "startDate": "2022-01",
           "endDate": "Present",
           "isCurrent": true,
-          "description": "Membangun komponen antarmuka modular, sistem pratinjau dokumen, dan alur ekspor data sisi klien."
+          "description": "Merancang dan mengembangkan aplikasi web responsif serta mengoptimalkan performa halaman pada perangkat mobile."
         }
       ]
     },
@@ -91,14 +97,14 @@
       "icon": "wrench",
       "items": [
         {
-          "id": "skl-fiktif-1",
-          "name": "HTML5, CSS3 & JavaScript (ES6+)",
+          "id": "skl-1",
+          "name": "HTML5, CSS3 & Vanilla JavaScript",
           "category": "Hard Skill",
           "level": "Advanced"
         },
         {
-          "id": "skl-fiktif-2",
-          "name": "Dokumentasi Teknis & Pemecahan Masalah",
+          "id": "skl-2",
+          "name": "Komunikasi & Kolaborasi Tim",
           "category": "Soft Skill",
           "level": "Advanced"
         }
@@ -108,13 +114,13 @@
       "icon": "trophy",
       "items": [
         {
-          "id": "ach-fiktif-1",
-          "title": "Finalis Hackathon Aplikasi Web Ringan",
-          "issuer": "Komunitas Pengembang Nusantara",
-          "year": "2022",
-          "credentialId": "CERT-HACK-2022-88",
-          "newsUrl": "https://example.org/liputan-hackathon-web-ringan",
-          "description": "Merancang prototipe aplikasi berbasis browser dengan ukuran aset minimal."
+          "id": "ach-1",
+          "title": "Juara 1 Lomba Desain Web Nasional",
+          "issuer": "Kementerian Pendidikan & Kebudayaan",
+          "year": "2020",
+          "credentialId": "CERT-2020-001",
+          "newsUrl": "https://contoh-berita.id/juara-lomba-desain-web",
+          "description": "Meraih peringkat pertama untuk kategori aksesibilitas dan desain mobile-first."
         }
       ]
     },
@@ -122,12 +128,12 @@
       "icon": "award",
       "items": [
         {
-          "id": "crs-fiktif-1",
-          "title": "Spesialisasi Antarmuka Web & Aksesibilitas",
-          "organizer": "Lembaga Pelatihan Fiktif",
+          "id": "crs-1",
+          "title": "Front-End Web Developer Expert",
+          "organizer": "Dicoding Indonesia",
           "year": "2023",
-          "credentialId": "TRN-2023-404",
-          "note": "Fokus pada struktur semantik, kontras baca, dan responsivitas lintas layar."
+          "credentialId": "DCD-987654",
+          "note": "Membangun aplikasi web modern dan optimalisasi performa."
         }
       ]
     },
@@ -135,18 +141,18 @@
       "icon": "languages",
       "items": [
         {
-          "id": "lng-fiktif-1",
+          "id": "lng-1",
           "language": "Bahasa Indonesia",
           "proficiency": "Native",
           "testName": "",
           "testScore": ""
         },
         {
-          "id": "lng-fiktif-2",
+          "id": "lng-2",
           "language": "English",
-          "proficiency": "Upper Intermediate",
+          "proficiency": "Professional Working Proficiency",
           "testName": "TOEFL ITP",
-          "testScore": "570"
+          "testScore": "565"
         }
       ]
     },
@@ -154,11 +160,11 @@
       "icon": "users",
       "items": [
         {
-          "id": "org-fiktif-1",
-          "organizationName": "Klub Studi Web & Open Source",
-          "role": "Koordinator Program",
-          "period": "2018 - 2020",
-          "description": "Menyusun materi diskusi mingguan dan proyek kolaboratif anggota."
+          "id": "org-1",
+          "organizationName": "Himpunan Mahasiswa Teknik Informatika",
+          "role": "Ketua Divisi Riset & Teknologi",
+          "period": "2019 - 2020",
+          "description": "Mengelola pelatihan pemrograman rutin dan kompetisi teknologi tahunan."
         }
       ]
     },
@@ -166,13 +172,13 @@
       "icon": "folder-git-2",
       "items": [
         {
-          "id": "prj-fiktif-1",
-          "title": "Personal CV & Letter Studio",
-          "role": "Developer",
+          "id": "prj-1",
+          "title": "Portable Profile & Resume Builder",
+          "role": "Creator & Developer",
           "year": "2026",
           "techStack": ["HTML", "CSS", "JavaScript", "LZ-String", "docx.js"],
-          "url": "https://example.github.io/cv-studio",
-          "description": "Proyek contoh untuk menguji penyimpanan data portabel, berbagi tautan, dan ekspor dokumen."
+          "url": "https://username.github.io/portfolio",
+          "description": "Aplikasi web statis tanpa backend untuk mengelola profil, resume, dan cover letter secara portabel."
         }
       ]
     },
@@ -180,33 +186,33 @@
       "icon": "sparkles",
       "items": [
         {
-          "id": "int-fiktif-1",
-          "name": "Minimalist UI & Local-First Apps",
-          "note": "Menyukai aplikasi yang berjalan cepat langsung di browser."
+          "id": "int-1",
+          "name": "Open Source & Static Web Architecture",
+          "note": "Eksplorasi aplikasi web ringan tanpa ketergantungan server."
         }
       ]
     },
     "socialMedia": {
       "icon": "share-2",
       "items": [
-        { "id": "soc-1", "platform": "LinkedIn", "username": "Raka Aditya Pratama", "url": "https://linkedin.com/in/raka-fiktif" },
-        { "id": "soc-2", "platform": "GitHub", "username": "@raka-fiktif", "url": "https://github.com/raka-fiktif" },
-        { "id": "soc-3", "platform": "Pinterest", "username": "@raka_fiktif", "url": "https://pinterest.com/raka_fiktif" },
-        { "id": "soc-4", "platform": "YouTube", "username": "@RakaFiktifDev", "url": "https://youtube.com/@RakaFiktifDev" },
-        { "id": "soc-5", "platform": "WhatsApp", "username": "+62 851-0000-1234", "url": "https://wa.me/6285100001234" },
-        { "id": "soc-6", "platform": "TikTok", "username": "@raka.fiktif", "url": "https://tiktok.com/@raka.fiktif" },
-        { "id": "soc-7", "platform": "Facebook", "username": "Raka Aditya", "url": "https://facebook.com/raka.aditya.fiktif" },
-        { "id": "soc-8", "platform": "X", "username": "@raka_fiktif", "url": "https://x.com/raka_fiktif" }
+        { "id": "soc-1", "platform": "LinkedIn", "username": "Nama Lengkap Anda", "url": "https://linkedin.com/in/username" },
+        { "id": "soc-2", "platform": "GitHub", "username": "@username", "url": "https://github.com/username" },
+        { "id": "soc-3", "platform": "Pinterest", "username": "@username", "url": "https://pinterest.com/username" },
+        { "id": "soc-4", "platform": "YouTube", "username": "@channel", "url": "https://youtube.com/@channel" },
+        { "id": "soc-5", "platform": "WhatsApp", "username": "+62 812-3456-7890", "url": "https://wa.me/6281234567890" },
+        { "id": "soc-6", "platform": "TikTok", "username": "@username", "url": "https://tiktok.com/@username" },
+        { "id": "soc-7", "platform": "Facebook", "username": "Nama Lengkap Anda", "url": "https://facebook.com/username" },
+        { "id": "soc-8", "platform": "X", "username": "@username", "url": "https://x.com/username" }
       ]
     }
   },
   "coverLetter": {
-    "recipient": "Bapak/Ibu Pimpinan HRD",
-    "company": "PT Horizon Cipta Karya",
-    "companyAddress": "Jl. Anggrek Raya No. 88, Banjarbaru",
+    "recipient": "Bapak/Ibu HRD Manager",
+    "company": "PT Teknologi Maju Bersama",
+    "companyAddress": "Jl. Jenderal Sudirman No. 10, Jakarta",
     "position": "Frontend Web Developer",
     "date": "2026-12-16",
     "includeSignature": true,
-    "body": "Dengan hormat,\n\nSaya mengajukan lamaran untuk posisi Frontend Web Developer di PT Horizon Cipta Karya sebagai bagian dari simulasi pengisian dokumen lamaran.\n\nDengan bekal pengalaman pengembangan antarmuka web dan penyusunan dokumen digital, saya siap membantu tim menghadirkan produk yang rapi dan mudah digunakan.\n\nTerima kasih atas waktu dan pertimbangan yang diberikan."
+    "body": "Dengan hormat,\n\nMelalui surat ini, saya bermaksud mengajukan lamaran pekerjaan untuk posisi Frontend Web Developer di PT Teknologi Maju Bersama. Dengan latar belakang pendidikan serta pengalaman yang relevan, saya siap berkontribusi secara maksimal bagi tim.\n\nSebagai bahan pertimbangan, saya lampirkan profil, riwayat pengalaman, dan portofolio saya. Besar harapan saya untuk dapat berdiskusi lebih lanjut melalui sesi wawancara.\n\nAtas perhatian dan kesempatan yang diberikan, saya ucapkan terima kasih."
   }
 }

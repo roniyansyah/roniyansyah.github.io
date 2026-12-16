@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Profile &amp; Portfolio</title>
+    <title>My Profile — Portfolio &amp; Resume</title>
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -14,7 +14,7 @@
     <div id="shared-link-banner" class="shared-banner" hidden aria-live="polite">
         <div class="shared-banner-inner">
             <p class="shared-banner-text">
-                <strong>Shared Profile Mode:</strong> Anda sedang melihat data profil dari tautan berbagi.
+                <strong>Shared Profile Mode:</strong> Anda sedang melihat profil dari tautan berbagi.
             </p>
             <div class="shared-banner-actions">
                 <button type="button" id="btn-shared-download-txt" class="btn-banner btn-banner-primary">Download .txt</button>
@@ -24,68 +24,129 @@
         </div>
     </div>
 
-    <!-- Navigasi Desktop -->
+    <!-- Navigasi Utama (Desktop Links + Hamburger Mobile) -->
     <nav class="nav-desktop" aria-label="Navigasi Utama">
         <div class="nav-container">
             <a href="index.html" class="logo" id="nav-brand">Profile.</a>
+
             <ul class="nav-links" id="desktop-nav-links">
                 <li><a href="#biodata-section">Biodata</a></li>
                 <li><a href="#profile-sections-container">Profil (11)</a></li>
-                <li><a href="studio.html" class="nav-cta">Studio</a></li>
+                <li><a href="studio.html" class="nav-cta">Buka Studio</a></li>
             </ul>
-        </div>
-    </nav>
 
-    <!-- Overlay Navigasi Mobile -->
-    <div id="mobile-menu" class="mobile-overlay" aria-hidden="true">
-        <ul class="mobile-links" id="mobile-nav-links">
-            <li><a href="#biodata-section" onclick="toggleMenu()">Biodata</a></li>
-            <li><a href="#profile-sections-container" onclick="toggleMenu()">Profil (11)</a></li>
-            <li><a href="studio.html" onclick="toggleMenu()">Buka Studio</a></li>
-        </ul>
-    </div>
-
-    <main class="content-wrapper">
-
-        <!-- Hero Section -->
-        <header class="hero-section" id="profile-hero">
-            <button id="menu-toggle" class="bubble-menu-btn" type="button" onclick="toggleMenu()" aria-label="Toggle Menu" aria-expanded="false">
+            <!-- Hamburger Button Khusus Mobile -->
+            <button
+                id="menu-toggle"
+                class="hamburger-btn"
+                type="button"
+                onclick="toggleMenu()"
+                aria-label="Buka Menu Navigasi"
+                aria-expanded="false"
+                aria-controls="mobile-menu"
+            >
                 <span class="bar"></span>
                 <span class="bar"></span>
                 <span class="bar"></span>
             </button>
+        </div>
 
-            <div class="hero-container" id="hero-content">
-                <div class="profile-frame">
-                    <div class="avatar-placeholder" id="hero-initials">CV</div>
-                </div>
-                <div class="hero-text">
-                    <h1 id="hero-name">Memuat Profil...</h1>
-                    <p class="subtitle" id="hero-headline"></p>
-                    <p class="summary" id="hero-summary"></p>
-                    <div class="hero-actions">
-                        <a href="studio.html" class="btn-download">Buka Studio (Resume &amp; Cover Letter)</a>
-                        <button type="button" id="btn-hero-export-txt" class="btn-secondary-action">Backup .txt</button>
+        <!-- Dropdown / Drawer Menu Mobile -->
+        <div id="mobile-menu" class="mobile-nav-drawer" aria-hidden="true">
+            <ul class="mobile-nav-list" id="mobile-nav-links">
+                <li><a href="#biodata-section" onclick="toggleMenu(false)">Biodata</a></li>
+                <li><a href="#profile-sections-container" onclick="toggleMenu(false)">Profil (11 Kelompok)</a></li>
+                <li><a href="studio.html" onclick="toggleMenu(false)" class="mobile-nav-cta">Buka Studio</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <!-- Floating Table of Contents (Scrollspy + Anchor Navigation) -->
+    <aside id="floating-toc" class="floating-toc" aria-label="Daftar Isi Profil">
+        <button type="button" id="toc-mobile-toggle" class="toc-toggle-pill" aria-expanded="false" title="Daftar Isi 11 Kelompok">
+            <i data-lucide="list-tree" class="ui-icon"></i>
+            <span>Daftar Isi</span>
+        </button>
+        <nav class="toc-panel" id="toc-panel">
+            <div class="toc-header">
+                <span>Navigasi Profil</span>
+                <button type="button" id="toc-expand-all-btn" class="toc-mini-action" title="Buka/Tutup Semua Kelompok">Buka Semua</button>
+            </div>
+            <ul id="floating-toc-list" class="toc-list"></ul>
+        </nav>
+    </aside>
+
+    <div class="page-layout-shell">
+        <main class="content-wrapper">
+
+            <!-- Hero Section -->
+            <header class="hero-section" id="profile-hero">
+                <div class="hero-container">
+                    <div class="profile-frame" id="hero-avatar-frame">
+                        <img id="hero-avatar-img" class="avatar-photo" alt="Foto Profil" hidden>
+                        <div class="avatar-placeholder" id="hero-initials">CV</div>
+                    </div>
+                    <div class="hero-text">
+                        <h1 id="hero-name">Memuat Profil...</h1>
+                        <p class="subtitle" id="hero-headline"></p>
+                        <p class="summary" id="hero-summary"></p>
+                        <div class="hero-actions">
+                            <a href="studio.html" class="btn-download">Edit &amp; Buat CV / Surat Lamaran</a>
+                            <button type="button" id="btn-hero-export-txt" class="btn-secondary-action">Download .txt</button>
+                        </div>
                     </div>
                 </div>
+            </header>
+
+            <!-- Biodata Terfilter (Mengikuti Settings kolom Profile & Resume) -->
+            <section id="biodata-section" class="section" aria-labelledby="biodata-heading">
+                <h2 class="section-title" id="biodata-heading">
+                    <span class="section-icon" data-lucide="id-card"></span>
+                    <span>Biodata</span>
+                </h2>
+                <div id="profile-biodata" class="biodata-grid"></div>
+            </section>
+
+            <!-- Container Dinamis 11 Kelompok Profil (Collapsible Heading + Gradient Preview + Load More Pagination Modal) -->
+            <div id="profile-sections-container" class="profile-sections-stack"></div>
+
+        </main>
+    </div>
+
+    <!-- Modal / Drawer Pagination untuk "Load More" -->
+    <div id="section-pagination-modal" class="pg-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="pg-modal-title">
+        <div class="pg-modal-card">
+            <div class="pg-modal-header">
+                <div class="pg-modal-title-wrap">
+                    <span id="pg-modal-icon"></span>
+                    <div>
+                        <h3 id="pg-modal-title">Daftar Lengkap</h3>
+                        <p id="pg-modal-subtitle" class="pg-modal-sub"></p>
+                    </div>
+                </div>
+                <button type="button" id="pg-modal-close" class="pg-close-btn" aria-label="Tutup Jendela">&times;</button>
             </div>
-        </header>
+            <div id="pg-modal-body" class="pg-modal-body"></div>
+            <div id="pg-modal-footer" class="pg-modal-footer"></div>
+        </div>
+    </div>
 
-        <!-- Biodata Terfilter (mengikuti settings.biodataVisibility -> profileResume) -->
-        <section id="biodata-section" class="section">
-            <h2 class="section-title">
-                <span class="section-icon" data-lucide="id-card"></span>
-                <span>Biodata</span>
-            </h2>
-            <div id="profile-biodata" class="biodata-grid"></div>
-        </section>
+    <!-- WhatsApp Floating Action Button -->
+    <a
+        id="whatsapp-fab"
+        class="whatsapp-fab"
+        href="#"
+        target="_blank"
+        rel="noopener noreferrer"
+        hidden
+        aria-label="Hubungi via WhatsApp"
+        title="Chat via WhatsApp"
+    >
+        <i data-lucide="message-circle" class="wa-fab-icon"></i>
+        <span class="wa-fab-label">WhatsApp</span>
+    </a>
 
-        <!-- Container Dinamis 11 Kelompok Profil (Bio, Education, Experience, Skill, Achievement, Course & Training, Language, Organization, Project, Interest, Social Media) -->
-        <div id="profile-sections-container" class="profile-sections-stack"></div>
-
-    </main>
-
-    <footer class="main-footer" id="main-footer">
+    <footer class="main-footer">
         <p id="footer-text">Portable Profile, Resume &amp; Cover Letter Builder</p>
         <p class="footer-links">
             <a href="index.html">My Profile</a> &bull;

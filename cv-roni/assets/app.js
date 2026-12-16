@@ -1,5 +1,5 @@
 /**
- * app.js - State & Data Engine
+ * app.js - State & Data Engine (v1.5)
  * Portable Profile, Resume & Cover Letter Builder (GitHub Pages Edition)
  */
 
@@ -8,6 +8,7 @@
 
   const STORAGE_KEY = "portable_profile_builder_state_v1";
   const DEFAULT_PROFILE_PATH = "./profile.txt";
+  const DEFAULT_ITEMS_PER_PAGE = 7;
 
   const LIST_SECTIONS = [
     "education",
@@ -39,14 +40,16 @@
   function createDefaultState() {
     return {
       meta: {
-        schemaVersion: "1.4",
+        schemaVersion: "1.5",
         updatedAt: new Date().toISOString()
       },
       settings: {
+        itemsPerPage: DEFAULT_ITEMS_PER_PAGE,
         biodataVisibility: [
           { key: "fullName", label: "Full Name", profileResume: true, coverLetter: true },
           { key: "nickName", label: "Nick Name", profileResume: false, coverLetter: false },
           { key: "professionalTitle", label: "Professional Title", profileResume: true, coverLetter: true },
+          { key: "avatar", label: "Profile Avatar / Photo", profileResume: true, coverLetter: false },
           { key: "cityOfBirth", label: "City of Birth", profileResume: true, coverLetter: true },
           { key: "placeOfBirth", label: "Place of Birth", profileResume: false, coverLetter: false },
           { key: "dateOfBirth", label: "Date of Birth", profileResume: true, coverLetter: true },
@@ -65,6 +68,7 @@
         bio: {
           icon: "user",
           data: {
+            avatar: "",
             fullName: "",
             nickName: "",
             professionalTitle: "",
@@ -81,6 +85,9 @@
             heightCm: "",
             weightKg: "",
             phone: "",
+            whatsappEnabled: false,
+            whatsappNumber: "",
+            whatsappMessage: "",
             email: "",
             address: "",
             lastEducation: "",
@@ -111,7 +118,7 @@
   }
 
   let currentState = createDefaultState();
-  let currentSource = "default"; // "url" | "localStorage" | "profile.txt" | "default"
+  let currentSource = "default";
   const listeners = new Set();
 
   function deepClone(obj) {
@@ -123,9 +130,12 @@
     return `${prefix || "item"}-${Date.now().toString(36)}-${rand}`;
   }
 
-  /**
-   * Menggabungkan data mentah dengan struktur bawaan agar key baru tetap aman
-   */
+  function normalizeItemsPerPage(val) {
+    const parsed = parseInt(val, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) return DEFAULT_ITEMS_PER_PAGE;
+    return Math.min(100, parsed);
+  }
+
   function normalizeState(raw) {
     const base = createDefaultState();
     if (!raw || typeof raw !== "object") return base;
@@ -134,38 +144,39 @@
       base.meta = { ...base.meta, ...raw.meta };
     }
 
-    // Sinkronisasi settings.biodataVisibility
-    if (raw.settings && Array.isArray(raw.settings.biodataVisibility)) {
-      const incomingMap = new Map(
-        raw.settings.biodataVisibility
-          .filter((item) => item && item.key)
-          .map((item) => [item.key, item])
-      );
+    if (raw.settings && typeof raw.settings === "object") {
+      base.settings.itemsPerPage = normalizeItemsPerPage(raw.settings.itemsPerPage);
 
-      base.settings.biodataVisibility = base.settings.biodataVisibility.map((defItem) => {
-        const found = incomingMap.get(defItem.key);
-        if (!found) return defItem;
-        incomingMap.delete(defItem.key);
-        return {
-          key: defItem.key,
-          label: found.label || defItem.label,
-          profileResume: Boolean(found.profileResume),
-          coverLetter: Boolean(found.coverLetter)
-        };
-      });
+      if (Array.isArray(raw.settings.biodataVisibility)) {
+        const incomingMap = new Map(
+          raw.settings.biodataVisibility
+            .filter((item) => item && item.key)
+            .map((item) => [item.key, item])
+        );
 
-      // Pertahankan item kustom tambahan jika ada di file user
-      incomingMap.forEach((extraItem) => {
-        base.settings.biodataVisibility.push({
-          key: extraItem.key,
-          label: extraItem.label || extraItem.key,
-          profileResume: Boolean(extraItem.profileResume),
-          coverLetter: Boolean(extraItem.coverLetter)
+        base.settings.biodataVisibility = base.settings.biodataVisibility.map((defItem) => {
+          const found = incomingMap.get(defItem.key);
+          if (!found) return defItem;
+          incomingMap.delete(defItem.key);
+          return {
+            key: defItem.key,
+            label: found.label || defItem.label,
+            profileResume: Boolean(found.profileResume),
+            coverLetter: Boolean(found.coverLetter)
+          };
         });
-      });
+
+        incomingMap.forEach((extraItem) => {
+          base.settings.biodataVisibility.push({
+            key: extraItem.key,
+            label: extraItem.label || extraItem.key,
+            profileResume: Boolean(extraItem.profileResume),
+            coverLetter: Boolean(extraItem.coverLetter)
+          });
+        });
+      }
     }
 
-    // Sinkronisasi 11 kelompok profile
     if (raw.profile && typeof raw.profile === "object") {
       if (raw.profile.bio && typeof raw.profile.bio === "object") {
         base.profile.bio.icon = raw.profile.bio.icon || base.profile.bio.icon;
@@ -191,7 +202,6 @@
       });
     }
 
-    // Sinkronisasi coverLetter
     if (raw.coverLetter && typeof raw.coverLetter === "object") {
       base.coverLetter = {
         ...base.coverLetter,
@@ -233,7 +243,7 @@
     try {
       const toSave = stateObj || currentState;
       toSave.meta = toSave.meta || {};
-      toSave.meta.schemaVersion = "1.4";
+      toSave.meta.schemaVersion = "1.5";
       toSave.meta.updatedAt = new Date().toISOString();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
       return true;
@@ -259,14 +269,7 @@
     return getState();
   }
 
-  /**
-   * Data Precedence:
-   * 1. URL Parameter (?data=) via LZString
-   * 2. localStorage Browser
-   * 3. File ./profile.txt
-   */
   async function loadState() {
-    // 1. Cek parameter URL ?data=
     try {
       const params = new URLSearchParams(window.location.search);
       const compressed = params.get("data");
@@ -284,7 +287,6 @@
       console.warn("[ProfileApp] Parameter ?data= tidak valid, lanjut ke localStorage:", err);
     }
 
-    // 2. Cek localStorage
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -298,7 +300,6 @@
       console.warn("[ProfileApp] Data localStorage rusak, lanjut ke profile.txt:", err);
     }
 
-    // 3. Ambil bawaan dari ./profile.txt
     try {
       const response = await fetch(DEFAULT_PROFILE_PATH, { cache: "no-cache" });
       if (!response.ok) {
@@ -319,9 +320,6 @@
     }
   }
 
-  /**
-   * Menyimpan data yang dibuka dari ?data= ke localStorage perangkat ini
-   */
   function saveSharedStateToDevice() {
     const ok = saveToLocalStorage(currentState);
     if (ok) {
@@ -331,9 +329,6 @@
     return ok;
   }
 
-  /**
-   * Reset localStorage dan muat ulang dari ./profile.txt
-   */
   async function resetToDefaultProfile() {
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -343,13 +338,6 @@
     return loadState();
   }
 
-  // =========================================================================
-  // HELPER FORMATTING & FILTERING BIODATA
-  // =========================================================================
-
-  /**
-   * Menggabungkan Full Name dengan Professional Title sesuai posisi (prefix / suffix)
-   */
   function formatFullNameWithTitle(bioData) {
     const bio = bioData || currentState.profile.bio.data;
     const name = (bio.fullName || "").trim();
@@ -363,13 +351,9 @@
     if (pos === "prefix") {
       return `${title} ${name}`;
     }
-    // Jika gelar di belakang diawali koma, langsung tempel; jika tidak, beri koma + spasi
     return title.startsWith(",") ? `${name}${title}` : `${name}, ${title}`;
   }
 
-  /**
-   * Memformat tinggi (cm) dan berat (kg) secara otomatis
-   */
   function formatHeightWeight(bioData) {
     const bio = bioData || currentState.profile.bio.data;
     const h = bio.heightCm !== undefined && bio.heightCm !== null ? String(bio.heightCm).trim() : "";
@@ -381,23 +365,25 @@
     return "";
   }
 
-  /**
-   * Mengembalikan daftar item biodata yang dicentang pada target ('profileResume' | 'coverLetter')
-   */
+  function isBiodataVisible(key, target = "profileResume", stateOverride = null) {
+    const state = stateOverride || currentState;
+    const visibilityList = (state.settings && state.settings.biodataVisibility) || [];
+    const found = visibilityList.find((row) => row.key === key);
+    return found ? Boolean(found[target]) : false;
+  }
+
   function getFilteredBiodata(target = "profileResume", stateOverride = null) {
     const state = stateOverride || currentState;
     const visibilityList = (state.settings && state.settings.biodataVisibility) || [];
     const bio = (state.profile && state.profile.bio && state.profile.bio.data) || {};
 
     return visibilityList
-      .filter((row) => Boolean(row[target]))
+      .filter((row) => Boolean(row[target]) && row.key !== "avatar")
       .map((row) => {
         let value = "";
-
         if (row.key === "heightWeight") {
           value = formatHeightWeight(bio);
         } else if (row.key === "fullName") {
-          // Jika professionalTitle juga aktif di target ini, gabungkan pada tampilan utama atau tetap tampilkan nilai bersih
           value = bio.fullName || "";
         } else {
           value = bio[row.key] !== undefined && bio[row.key] !== null ? String(bio[row.key]) : "";
@@ -411,9 +397,17 @@
       });
   }
 
-  // =========================================================================
-  // OPERASI UPDATE BIO, SETTINGS, COVER LETTER & 10 KELOMPOK LIST
-  // =========================================================================
+  function getItemsPerPage(stateOverride = null) {
+    const state = stateOverride || currentState;
+    return normalizeItemsPerPage(state.settings && state.settings.itemsPerPage);
+  }
+
+  function updateItemsPerPage(count) {
+    return setState((draft) => {
+      draft.settings.itemsPerPage = normalizeItemsPerPage(count);
+      return draft;
+    });
+  }
 
   function updateBio(partialBio) {
     return setState((draft) => {
@@ -464,7 +458,6 @@
         id: itemData && itemData.id ? String(itemData.id) : generateId(sectionKey.slice(0, 3)),
         ...itemData
       };
-      // Sanitasi khusus Education informal agar department & score kosong
       if (sectionKey === "education" && newItem.type === "informal") {
         delete newItem.department;
         delete newItem.score;
@@ -501,9 +494,6 @@
     });
   }
 
-  /**
-   * Menggeser urutan item secara manual ('up' | 'down' atau indeks tujuan)
-   */
   function moveSectionItem(sectionKey, itemId, directionOrNewIndex) {
     if (!LIST_SECTIONS.includes(sectionKey)) return getState();
     return setState((draft) => {
@@ -527,10 +517,6 @@
       return draft;
     });
   }
-
-  // =========================================================================
-  // BACKUP / RESTORE (.TXT) & SHAREABLE LINK (?data=)
-  // =========================================================================
 
   function exportTxt(dataOverride = null, filename = "profile.txt") {
     const dataToExport = normalizeState(dataOverride || currentState);
@@ -601,9 +587,9 @@
     return Boolean(params.get("data"));
   }
 
-  // Ekspor API global untuk digunakan oleh script.js, index.html, dan studio.html
   global.ProfileApp = {
     STORAGE_KEY,
+    DEFAULT_ITEMS_PER_PAGE,
     LIST_SECTIONS,
     SECTION_META,
     createDefaultState,
@@ -616,7 +602,10 @@
     resetToDefaultProfile,
     formatFullNameWithTitle,
     formatHeightWeight,
+    isBiodataVisible,
     getFilteredBiodata,
+    getItemsPerPage,
+    updateItemsPerPage,
     updateBio,
     updateSectionIcon,
     updateBiodataVisibility,
