@@ -13,15 +13,15 @@
   const DEFAULT_ITEMS_PER_PAGE = 7;
 
   const SECTION_META = {
-    bio: { title: "Ringkasan Lengkap", icon: "user" },
-    experience: { title: "Experience", icon: "briefcase" },
+    bio: { title: "Bio", icon: "user" },
     education: { title: "Education", icon: "graduation-cap" },
+    experience: { title: "Experience", icon: "briefcase" },
     skill: { title: "Skill", icon: "wrench" },
-    project: { title: "Project", icon: "folder-git-2" },
     achievement: { title: "Achievement", icon: "trophy" },
     courseTraining: { title: "Course & Training", icon: "award" },
-    organization: { title: "Organization", icon: "users" },
     language: { title: "Language", icon: "languages" },
+    organization: { title: "Organization", icon: "users" },
+    project: { title: "Project", icon: "folder-git-2" },
     interest: { title: "Interest", icon: "sparkles" },
     socialMedia: { title: "Social Media", icon: "share-2" }
   };
@@ -59,7 +59,7 @@
         bio: {
           icon: SECTION_META.bio.icon,
           data: {
-            avatar: "./assets/avatar.jpg",
+            avatar: "./assets/avatar.png",
             fullName: "Nama Lengkap Anda",
             nickName: "Panggilan",
             professionalTitle: "",
@@ -85,14 +85,14 @@
             signature: ""
           }
         },
-        experience: { icon: SECTION_META.experience.icon, items: [] },
         education: { icon: SECTION_META.education.icon, items: [] },
+        experience: { icon: SECTION_META.experience.icon, items: [] },
         skill: { icon: SECTION_META.skill.icon, items: [] },
-        project: { icon: SECTION_META.project.icon, items: [] },
         achievement: { icon: SECTION_META.achievement.icon, items: [] },
         courseTraining: { icon: SECTION_META.courseTraining.icon, items: [] },
-        organization: { icon: SECTION_META.organization.icon, items: [] },
         language: { icon: SECTION_META.language.icon, items: [] },
+        organization: { icon: SECTION_META.organization.icon, items: [] },
+        project: { icon: SECTION_META.project.icon, items: [] },
         interest: { icon: SECTION_META.interest.icon, items: [] },
         socialMedia: { icon: SECTION_META.socialMedia.icon, items: [] }
       },
