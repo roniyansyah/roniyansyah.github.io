@@ -200,21 +200,25 @@
     }
 
     if (avatarImg && initialsEl) {
+      avatarImg.onload = null;
+      avatarImg.onerror = null;
+      avatarImg.hidden = true;
+      initialsEl.hidden = false;
+
       if (safeAvatarUrl) {
         avatarImg.onload = () => {
           avatarImg.hidden = false;
           initialsEl.hidden = true;
         };
         avatarImg.onerror = () => {
+          avatarImg.removeAttribute("src");
           avatarImg.hidden = true;
           initialsEl.hidden = false;
         };
-        avatarImg.src = safeAvatarUrl;
         avatarImg.alt = `Foto ${displayName}`;
+        avatarImg.src = safeAvatarUrl;
       } else {
         avatarImg.removeAttribute("src");
-        avatarImg.hidden = true;
-        initialsEl.hidden = false;
       }
     }
 
