@@ -1,7 +1,8 @@
 /**
  * app.js - State & Data Engine
  * Mengelola state aplikasi, data precedence (#data= / ?data= -> localStorage -> ./profile.txt),
- * Bookmark/Snapshot lokal, Auto-backup sebelum Reset, Ekspor Publik vs Lengkap, dan Shareable Link.
+ * Bookmark/Snapshot lokal, Auto-backup sebelum Reset, Ekspor Publik vs Lengkap,
+ * Kompresi Gambar Lokal (Canvas), dan Shareable Link.
  */
 
 (function (global) {
@@ -21,6 +22,8 @@
     skill: { title: "Skill", icon: "wrench" },
     achievement: { title: "Achievement", icon: "trophy" },
     courseTraining: { title: "Course & Training", icon: "award" },
+    scientificPublication: { title: "Scientific Publication", icon: "scroll-text" },
+    book: { title: "Book", icon: "book-marked" },
     language: { title: "Language", icon: "languages" },
     organization: { title: "Organization", icon: "users" },
     project: { title: "Project", icon: "folder-git-2" },
@@ -49,7 +52,9 @@
 
   // Field sensitif biodata yang terkait langsung dengan visibilitas profileResume / coverLetter
   const SENSITIVE_BIO_KEYS = [
+    "fullName",
     "nickName",
+    "professionalTitle",
     "cityOfBirth",
     "placeOfBirth",
     "dateOfBirth",
@@ -65,23 +70,215 @@
     "lastEducation"
   ];
 
+  const THEME_ACCENT_PRESETS = [
+    { key: "cobalt", label: "Cobalt Blue", color: "#1d4ed8" },
+    { key: "teal", label: "Emerald Teal", color: "#0f766e" },
+    { key: "indigo", label: "Deep Indigo", color: "#6d28d9" },
+    { key: "copper", label: "Amber Copper", color: "#b45309" },
+    { key: "crimson", label: "Crimson Rose", color: "#be123c" },
+    { key: "slate", label: "Charcoal Slate", color: "#334155" }
+  ];
+
+  const THEME_PALETTE_PRESETS = [
+    {
+      key: "harmony",
+      label: "Harmoni 4 Warna",
+      colorMode: "multi",
+      accentColor: "#1d4ed8",
+      secondaryColor: "#0f766e",
+      tertiaryColor: "#6d28d9",
+      quaternaryColor: "#b45309"
+    },
+    {
+      key: "oceanic",
+      label: "Samudra & Zamrud",
+      colorMode: "multi",
+      accentColor: "#0369a1",
+      secondaryColor: "#059669",
+      tertiaryColor: "#4338ca",
+      quaternaryColor: "#d97706"
+    },
+    {
+      key: "warmth",
+      label: "Terracotta & Sage",
+      colorMode: "multi",
+      accentColor: "#b45309",
+      secondaryColor: "#0f766e",
+      tertiaryColor: "#be123c",
+      quaternaryColor: "#334155"
+    },
+    {
+      key: "botanical",
+      label: "Botanical & Plum",
+      colorMode: "multi",
+      accentColor: "#15803d",
+      secondaryColor: "#0e7490",
+      tertiaryColor: "#7c3aed",
+      quaternaryColor: "#c2410c"
+    },
+    {
+      key: "mono",
+      label: "Monokrom 1 Warna",
+      colorMode: "single",
+      accentColor: "#1d4ed8",
+      secondaryColor: "#1d4ed8",
+      tertiaryColor: "#1d4ed8",
+      quaternaryColor: "#1d4ed8"
+    }
+  ];
+
+  const THEME_SURFACE_PRESETS = [
+    {
+      key: "cool",
+      label: "Cool Slate (Default)",
+      bgPage: "#f6f7f9",
+      bgSubtle: "#eef1f5",
+      border: "#e2e7ef",
+      borderStrong: "#cbd5e1",
+      heroTone: "light"
+    },
+    {
+      key: "warm",
+      label: "Warm Paper",
+      bgPage: "#faf7f2",
+      bgSubtle: "#f2ece1",
+      border: "#e7dfd3",
+      borderStrong: "#d2c6b4",
+      heroTone: "light"
+    },
+    {
+      key: "mint",
+      label: "Soft Mint",
+      bgPage: "#f2f7f5",
+      bgSubtle: "#e5efeb",
+      border: "#d7e5df",
+      borderStrong: "#b8cfc6",
+      heroTone: "light"
+    },
+    {
+      key: "mist",
+      label: "Cool Mist",
+      bgPage: "#f4f6fb",
+      bgSubtle: "#e9edf7",
+      border: "#dde3f0",
+      borderStrong: "#c5cde3",
+      heroTone: "light"
+    },
+    {
+      key: "contrast",
+      label: "Slate + Dark Hero",
+      bgPage: "#f6f7f9",
+      bgSubtle: "#eef1f5",
+      border: "#e2e7ef",
+      borderStrong: "#cbd5e1",
+      heroTone: "contrast"
+    }
+  ];
+
+  function sanitizeHexColor(value, fallback = "#1d4ed8") {
+    const raw = String(value || "").trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw.toLowerCase();
+    if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
+      return (
+        "#" +
+        raw[1] +
+        raw[1] +
+        raw[2] +
+        raw[2] +
+        raw[3] +
+        raw[3]
+      ).toLowerCase();
+    }
+    return fallback;
+  }
+
+  function normalizeTheme(rawTheme) {
+    const src = rawTheme && typeof rawTheme === "object" ? rawTheme : {};
+    const validSurface = THEME_SURFACE_PRESETS.some((p) => p.key === src.surfaceTone)
+      ? src.surfaceTone
+      : "cool";
+    const matchedPalette = THEME_PALETTE_PRESETS.find((p) => p.key === src.palettePreset);
+    const matchedAccent = THEME_ACCENT_PRESETS.find((p) => p.key === src.accentPreset);
+
+    const accentColor = sanitizeHexColor(
+      src.accentColor,
+      matchedPalette ? matchedPalette.accentColor : matchedAccent ? matchedAccent.color : "#1d4ed8"
+    );
+    const secondaryColor = sanitizeHexColor(
+      src.secondaryColor,
+      matchedPalette ? matchedPalette.secondaryColor : "#0f766e"
+    );
+    const tertiaryColor = sanitizeHexColor(
+      src.tertiaryColor,
+      matchedPalette ? matchedPalette.tertiaryColor : "#6d28d9"
+    );
+    const quaternaryColor = sanitizeHexColor(
+      src.quaternaryColor,
+      matchedPalette ? matchedPalette.quaternaryColor : "#b45309"
+    );
+
+    const colorMode = src.colorMode === "single" ? "single" : "multi";
+
+    const matchingAccentByColor = THEME_ACCENT_PRESETS.find((p) => p.color === accentColor);
+    const accentPreset = matchingAccentByColor
+      ? matchingAccentByColor.key
+      : matchedAccent && matchedAccent.color === accentColor
+        ? matchedAccent.key
+        : "custom";
+
+    const matchingPaletteByColors = THEME_PALETTE_PRESETS.find((p) => {
+      if (p.colorMode !== colorMode) return false;
+      if (colorMode === "single") return p.accentColor === accentColor;
+      return (
+        p.accentColor === accentColor &&
+        p.secondaryColor === secondaryColor &&
+        p.tertiaryColor === tertiaryColor &&
+        p.quaternaryColor === quaternaryColor
+      );
+    });
+    const palettePreset = matchingPaletteByColors ? matchingPaletteByColors.key : "custom";
+
+    return {
+      accentPreset,
+      palettePreset,
+      colorMode,
+      accentColor,
+      secondaryColor,
+      tertiaryColor,
+      quaternaryColor,
+      surfaceTone: validSurface
+    };
+  }
+
   function createDefaultState() {
     return {
       meta: {
-        schemaVersion: "1.6",
+        schemaVersion: "1.7",
         updatedAt: new Date().toISOString()
       },
       settings: {
         itemsPerPage: DEFAULT_ITEMS_PER_PAGE,
-        showOwnerTools: true,
         noindex: false,
+        documentLang: "id",
+        resumeTemplate: "clean-modern",
+        coverLetterTemplate: "formal-standard",
+        theme: {
+          accentPreset: "cobalt",
+          palettePreset: "harmony",
+          colorMode: "multi",
+          accentColor: "#1d4ed8",
+          secondaryColor: "#0f766e",
+          tertiaryColor: "#6d28d9",
+          quaternaryColor: "#b45309",
+          surfaceTone: "cool"
+        },
         biodataVisibility: DEFAULT_BIODATA_VISIBILITY.map((item) => ({ ...item }))
       },
       profile: {
         bio: {
           icon: SECTION_META.bio.icon,
           data: {
-            avatar: "./assets/avatar.jpg",
+            avatar: "",
             fullName: "Nama Lengkap Anda",
             nickName: "Panggilan",
             professionalTitle: "",
@@ -112,6 +309,8 @@
         skill: { icon: SECTION_META.skill.icon, items: [] },
         achievement: { icon: SECTION_META.achievement.icon, items: [] },
         courseTraining: { icon: SECTION_META.courseTraining.icon, items: [] },
+        scientificPublication: { icon: SECTION_META.scientificPublication.icon, items: [] },
+        book: { icon: SECTION_META.book.icon, items: [] },
         language: { icon: SECTION_META.language.icon, items: [] },
         organization: { icon: SECTION_META.organization.icon, items: [] },
         project: { icon: SECTION_META.project.icon, items: [] },
@@ -140,16 +339,22 @@
 
   /**
    * Sanitasi URL aman:
-   * - Membuang karakter kontrol/whitespace tersembunyi (mencegah java\nscript:)
+   * - Membuang karakter kontrol (mencegah java\nscript:) tanpa merusak spasi query valid
    * - Mengizinkan path relatif aman, data:image raster (tanpa SVG), serta http/https/mailto/tel
    */
   function sanitizeUrl(url) {
     const raw = String(url || "")
-      .replace(/[\u0000-\u001F\u007F\s]+/g, "")
+      .replace(/[\u0000-\u001F\u007F]+/g, "")
       .trim();
     if (!raw) return "";
+
+    const compactProtocolCheck = raw.replace(/\s+/g, "").toLowerCase();
+    if (compactProtocolCheck.startsWith("javascript:") || compactProtocolCheck.startsWith("vbscript:")) {
+      return "";
+    }
+
     if (/^(\.{0,2}\/|assets\/|images\/)/i.test(raw)) return raw;
-    if (/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(raw)) return raw;
+    if (/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(compactProtocolCheck)) return compactProtocolCheck;
     try {
       const parsed = new URL(raw, "https://placeholder.invalid/");
       if (["http:", "https:", "mailto:", "tel:"].includes(parsed.protocol)) {
@@ -163,6 +368,68 @@
 
   function isBase64DataUrl(val) {
     return typeof val === "string" && /^data:image\/[a-zA-Z0-9.+-]+;base64,/i.test(val.trim());
+  }
+
+  /**
+   * Kompres file gambar lokal menjadi Data-URL ringan (WebP/JPEG) via Canvas
+   * agar aman disimpan di localStorage tanpa cepat memenuhi kuota 5MB.
+   */
+  function compressImageFileToDataUrl(file, { maxSize = 420, quality = 0.82, mimeType = "image/webp" } = {}) {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type || !file.type.startsWith("image/")) {
+        reject(new Error("File yang dipilih harus berupa gambar (JPG, PNG, WebP)."));
+        return;
+      }
+
+      if (file.type === "image/svg+xml") {
+        reject(new Error("Demi keamanan, gunakan gambar raster (PNG, JPG, WebP), bukan SVG."));
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Gagal membaca file gambar."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("File gambar tidak dapat diproses."));
+        img.onload = () => {
+          let targetW = img.width || maxSize;
+          let targetH = img.height || maxSize;
+          if (targetW > maxSize || targetH > maxSize) {
+            if (targetW >= targetH) {
+              targetH = Math.round((targetH / targetW) * maxSize);
+              targetW = maxSize;
+            } else {
+              targetW = Math.round((targetW / targetH) * maxSize);
+              targetH = maxSize;
+            }
+          }
+
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, targetW);
+          canvas.height = Math.max(1, targetH);
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve(String(reader.result || ""));
+            return;
+          }
+
+          // Jika PNG transparan (misal tanda tangan), pertahankan transparansi bila perlu
+          const outputMime = file.type === "image/png" ? "image/png" : mimeType;
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          try {
+            let resultUrl = canvas.toDataURL(outputMime, quality);
+            if (!resultUrl.startsWith("data:image/")) {
+              resultUrl = canvas.toDataURL("image/jpeg", quality);
+            }
+            resolve(resultUrl);
+          } catch (_) {
+            resolve(canvas.toDataURL("image/jpeg", quality));
+          }
+        };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   function normalizeItemsPerPage(rawValue) {
@@ -188,22 +455,33 @@
     if (!raw || typeof raw !== "object") return base;
 
     const migrated = migrateState(raw);
+    const docLang = migrated.settings?.documentLang === "en" ? "en" : "id";
+    const validResumeTpl = ["clean-modern", "classic-formal", "compact"].includes(
+      migrated.settings?.resumeTemplate
+    )
+      ? migrated.settings.resumeTemplate
+      : "clean-modern";
+    const validClTpl = ["formal-standard", "modern-clean"].includes(
+      migrated.settings?.coverLetterTemplate
+    )
+      ? migrated.settings.coverLetterTemplate
+      : "formal-standard";
 
     const merged = {
       meta: {
-        schemaVersion: "1.6",
+        schemaVersion: "1.7",
         updatedAt: migrated.meta?.updatedAt || new Date().toISOString()
       },
       settings: {
         itemsPerPage: normalizeItemsPerPage(migrated.settings?.itemsPerPage),
-        showOwnerTools:
-          typeof migrated.settings?.showOwnerTools === "boolean"
-            ? migrated.settings.showOwnerTools
-            : base.settings.showOwnerTools,
         noindex:
           typeof migrated.settings?.noindex === "boolean"
             ? migrated.settings.noindex
             : base.settings.noindex,
+        documentLang: docLang,
+        resumeTemplate: validResumeTpl,
+        coverLetterTemplate: validClTpl,
+        theme: normalizeTheme(migrated.settings?.theme),
         biodataVisibility: []
       },
       profile: {},
@@ -221,6 +499,7 @@
     const rawVisMap = new Map(
       rawVisList.filter((x) => x && x.key).map((x) => [String(x.key), x])
     );
+    const defaultKeysSet = new Set(DEFAULT_BIODATA_VISIBILITY.map((d) => d.key));
 
     merged.settings.biodataVisibility = DEFAULT_BIODATA_VISIBILITY.map((defItem) => {
       const found = rawVisMap.get(defItem.key);
@@ -234,14 +513,20 @@
       };
     });
 
+    // Perbaikan: cek terhadap defaultKeysSet agar field custom tambahan tidak terbuang
+    const seenExtraKeys = new Set();
     rawVisList.forEach((extra) => {
-      if (extra && extra.key && !rawVisMap.has(String(extra.key))) {
-        merged.settings.biodataVisibility.push({
-          key: String(extra.key),
-          label: String(extra.label || extra.key),
-          profileResume: Boolean(extra.profileResume),
-          coverLetter: Boolean(extra.coverLetter)
-        });
+      if (extra && extra.key) {
+        const keyStr = String(extra.key);
+        if (!defaultKeysSet.has(keyStr) && !seenExtraKeys.has(keyStr)) {
+          seenExtraKeys.add(keyStr);
+          merged.settings.biodataVisibility.push({
+            key: keyStr,
+            label: String(extra.label || keyStr),
+            profileResume: Boolean(extra.profileResume),
+            coverLetter: Boolean(extra.coverLetter)
+          });
+        }
       }
     });
 
@@ -280,9 +565,12 @@
         items = rawProfile.portfolios;
       } else if (key === "skill" && Array.isArray(rawProfile.skills)) {
         items = rawProfile.skills;
+      } else if (key === "scientificPublication" && Array.isArray(rawProfile.publications)) {
+        items = rawProfile.publications;
+      } else if (key === "book" && Array.isArray(rawProfile.books)) {
+        items = rawProfile.books;
       }
 
-      // Perbaikan: pastikan id selalu string non-kosong agar tidak menimpa id dan tidak "tersangkut"
       merged.profile[key] = {
         icon: String((secObj && secObj.icon) || SECTION_META[key].icon),
         items: items.map((it, idx) => {
@@ -320,9 +608,14 @@
 
     SENSITIVE_BIO_KEYS.forEach((key) => {
       if (!isAllowed(key)) {
-        bioData[key] = key === "heightCm" || key === "weightKg" ? "" : "";
+        bioData[key] = "";
       }
     });
+
+    if (!isAllowed("heightWeight")) {
+      bioData.heightCm = "";
+      bioData.weightKg = "";
+    }
 
     if (!isAllowed("avatar")) {
       bioData.avatar = "";
@@ -330,18 +623,46 @@
       bioData.avatar = "";
     }
 
+    if (!bioData.whatsappEnabled) {
+      bioData.whatsappNumber = "";
+      bioData.whatsappMessage = "";
+    } else if (!isAllowed("phone") && !String(bioData.whatsappNumber || "").trim()) {
+      bioData.whatsappNumber = "";
+    }
+
     if (stripBase64Images && isBase64DataUrl(bioData.signature)) {
       bioData.signature = "";
     }
 
     normalized.profile.bio.data = bioData;
+
+    // Draf surat lamaran pribadi tidak diekspos pada mode Ekspor Publik
+    normalized.coverLetter = {
+      ...createDefaultState().coverLetter,
+      date: normalized.coverLetter?.date || new Date().toISOString().slice(0, 10)
+    };
+
+    if (stripBase64Images) {
+      ["achievement", "courseTraining", "scientificPublication", "book", "organization", "project", "interest"].forEach((secKey) => {
+        const sec = normalized.profile[secKey];
+        if (sec && Array.isArray(sec.items)) {
+          sec.items = sec.items.map((item) => {
+            if (item && isBase64DataUrl(item.image)) {
+              return { ...item, image: "" };
+            }
+            return item;
+          });
+        }
+      });
+    }
+
     return normalized;
   }
 
   let currentState = createDefaultState();
   let sourceType = "default";
   let lastStorageError = "";
-  let cachedSharedUrlPayload = undefined; // undefined = belum dihitung
+  let cachedSharedUrlPayload = undefined;
   const listeners = new Set();
 
   function getState() {
@@ -489,8 +810,7 @@
       lastStorageError = "";
       return true;
     } catch (err) {
-      lastStorageError =
-        "Gagal menyimpan bookmark: kuota penyimpanan lokal browser penuh.";
+      lastStorageError = "Gagal menyimpan bookmark: kuota penyimpanan lokal browser penuh.";
       console.warn("[ProfileApp]", lastStorageError, err);
       return false;
     }
@@ -537,7 +857,7 @@
   function compressStateToParam(stateObj, { publicOnly = true, stripBase64Images = true } = {}) {
     const lz = getLzString();
     if (!lz || typeof lz.compressToEncodedURIComponent !== "function") {
-      throw new Error("Library lz-string belum termuat.");
+      throw new Error("Library lz-string belum termuat (periksa koneksi internet Anda).");
     }
     const prepared = publicOnly
       ? buildPublicExportState(stateObj, { stripBase64Images })
@@ -562,10 +882,6 @@
     }
   }
 
-  /**
-   * Membaca data berbagi dari URL hash (#data=...) terlebih dahulu,
-   * lalu fallback ke query (?data=...) agar kompatibel dengan tautan lama.
-   */
   function readSharedStateFromUrl(forceRefresh = false) {
     if (!forceRefresh && cachedSharedUrlPayload !== undefined) {
       return cachedSharedUrlPayload ? deepClone(cachedSharedUrlPayload) : null;
@@ -605,7 +921,7 @@
 
   /**
    * Menghasilkan Shareable Link menggunakan hash (#data=...) secara default
-   * agar payload tidak terkirim ke server/log/Referer.
+   * tanpa double-encode agar panjang URL tetap optimal.
    */
   function generateShareLink(
     stateObj = currentState,
@@ -625,7 +941,7 @@
     url.hash = "";
 
     if (useHash) {
-      url.hash = `data=${encodeURIComponent(compressed)}`;
+      url.hash = `data=${compressed}`;
     } else {
       url.searchParams.set("data", compressed);
     }
@@ -715,9 +1031,6 @@
     }
   }
 
-  /**
-   * Memeriksa apakah ./profile.txt memiliki meta.updatedAt lebih baru dibanding state saat ini.
-   */
   async function checkDefaultProfileUpdate() {
     try {
       const remoteState = await fetchDefaultProfileTxt(DEFAULT_PROFILE_URL);
@@ -809,7 +1122,7 @@
         return;
       }
 
-      const maxBytes = 5 * 1024 * 1024; // 5 MB
+      const maxBytes = 5 * 1024 * 1024;
       if (typeof file.size === "number" && file.size > maxBytes) {
         reject(new Error("Ukuran file melebihi batas maksimal 5 MB."));
         return;
@@ -841,7 +1154,6 @@
     });
   }
 
-  // Sinkronisasi antar-tab browser
   if (typeof global.addEventListener === "function") {
     global.addEventListener("storage", (event) => {
       if (event.key === STORAGE_KEY && event.newValue) {
@@ -873,6 +1185,22 @@
     return `${fullName}, ${title}`.trim();
   }
 
+  function formatDisplayNameForTarget(target = "profileResume", state = currentState) {
+    const bioData = state?.profile?.bio?.data || {};
+    const showName = isBiodataVisible("fullName", target, state);
+    const showTitle = isBiodataVisible("professionalTitle", target, state);
+    const fullName = showName ? String(bioData.fullName || "").trim() : "";
+    const title = showTitle ? String(bioData.professionalTitle || "").trim() : "";
+    const pos = bioData.titlePosition === "prefix" ? "prefix" : "suffix";
+
+    if (fullName && title) {
+      return pos === "prefix" ? `${title} ${fullName}`.trim() : `${fullName}, ${title}`.trim();
+    }
+    if (fullName) return fullName;
+    if (title) return title;
+    return "";
+  }
+
   function formatHeightWeight(bioData = {}) {
     const h =
       bioData.heightCm !== undefined &&
@@ -895,7 +1223,7 @@
       case "avatar":
         return String(bioData.avatar || "").trim();
       case "fullName":
-        return formatFullNameWithTitle(bioData);
+        return String(bioData.fullName || "").trim();
       case "nickName":
         return String(bioData.nickName || "").trim();
       case "professionalTitle":
@@ -1043,6 +1371,37 @@
     return setState(next, { persist: true, source: "localStorage" });
   }
 
+  function sortSectionItemsByYear(sectionKey) {
+    const sortable = ["experience", "education", "scientificPublication", "book"];
+    if (!sortable.includes(sectionKey)) return getState();
+    const next = getState();
+    const items = Array.isArray(next.profile[sectionKey].items)
+      ? [...next.profile[sectionKey].items]
+      : [];
+
+    const scoreItem = (it) => {
+      if (sectionKey === "experience") {
+        if (it.isCurrent) return 999999;
+        const end = parseInt(String(it.endDate || "").replace(/\D/g, ""), 10);
+        const start = parseInt(String(it.startDate || "").replace(/\D/g, ""), 10);
+        return (Number.isFinite(end) ? end : 0) || (Number.isFinite(start) ? start : 0);
+      }
+      if (sectionKey === "scientificPublication" || sectionKey === "book") {
+        const y = parseInt(String(it.year || "").replace(/\D/g, ""), 10);
+        return Number.isFinite(y) ? y : 0;
+      }
+      const grad = String(it.graduationYear || "").toLowerCase();
+      if (grad.includes("present") || grad.includes("sekarang")) return 999999;
+      const gNum = parseInt(grad.replace(/\D/g, ""), 10);
+      const eNum = parseInt(String(it.entryYear || "").replace(/\D/g, ""), 10);
+      return (Number.isFinite(gNum) ? gNum : 0) || (Number.isFinite(eNum) ? eNum : 0);
+    };
+
+    items.sort((a, b) => scoreItem(b) - scoreItem(a));
+    next.profile[sectionKey].items = items;
+    return setState(next, { persist: true, source: "localStorage" });
+  }
+
   function updateBiodataVisibility(key, target, checked) {
     if (target !== "profileResume" && target !== "coverLetter") return getState();
     const next = getState();
@@ -1061,12 +1420,33 @@
 
   function updateOwnerSettings(partialSettings = {}) {
     const next = getState();
-    if (typeof partialSettings.showOwnerTools === "boolean") {
-      next.settings.showOwnerTools = partialSettings.showOwnerTools;
-    }
     if (typeof partialSettings.noindex === "boolean") {
       next.settings.noindex = partialSettings.noindex;
     }
+    if (partialSettings.documentLang === "en" || partialSettings.documentLang === "id") {
+      next.settings.documentLang = partialSettings.documentLang;
+    }
+    if (["clean-modern", "classic-formal", "compact"].includes(partialSettings.resumeTemplate)) {
+      next.settings.resumeTemplate = partialSettings.resumeTemplate;
+    }
+    if (["formal-standard", "modern-clean"].includes(partialSettings.coverLetterTemplate)) {
+      next.settings.coverLetterTemplate = partialSettings.coverLetterTemplate;
+    }
+    if (partialSettings.theme && typeof partialSettings.theme === "object") {
+      next.settings.theme = normalizeTheme({
+        ...(next.settings.theme || {}),
+        ...partialSettings.theme
+      });
+    }
+    return setState(next, { persist: true, source: "localStorage" });
+  }
+
+  function updateThemeSettings(partialTheme = {}) {
+    const next = getState();
+    next.settings.theme = normalizeTheme({
+      ...(next.settings.theme || {}),
+      ...(partialTheme || {})
+    });
     return setState(next, { persist: true, source: "localStorage" });
   }
 
@@ -1088,12 +1468,17 @@
     MAX_URL_LENGTH_WARN,
     SECTION_META,
     DEFAULT_BIODATA_VISIBILITY,
+    THEME_ACCENT_PRESETS,
+    THEME_PALETTE_PRESETS,
+    THEME_SURFACE_PRESETS,
+    normalizeTheme,
     createDefaultState,
     migrateState,
     normalizeState,
     buildPublicExportState,
     sanitizeUrl,
     isBase64DataUrl,
+    compressImageFileToDataUrl,
     loadState,
     checkDefaultProfileUpdate,
     resetToDefaultProfileTxt,
@@ -1119,6 +1504,7 @@
     exportTxt,
     importTxt,
     formatFullNameWithTitle,
+    formatDisplayNameForTarget,
     formatHeightWeight,
     isBiodataVisible,
     getFilteredBiodata,
@@ -1129,9 +1515,11 @@
     updateSectionItem,
     removeSectionItem,
     moveSectionItem,
+    sortSectionItemsByYear,
     updateBiodataVisibility,
     updateItemsPerPage,
     updateOwnerSettings,
+    updateThemeSettings,
     updateCoverLetter
   };
 })(window);

@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Studio Portable Profile, Resume & Cover Letter Builder" />
   <title>Studio — Portable Profile, Resume &amp; Cover Letter</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="./style.css" />
   <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js" defer></script>
@@ -76,25 +79,38 @@
 
     <!-- Header Studio -->
     <header class="studio-header-bar">
-      <div>
+      <div class="studio-header-copy">
         <h1>Studio Profil, Resume &amp; Cover Letter</h1>
-        <p class="subtitle">Kelola 11 bagian profil, bookmark snapshot lokal, visibilitas biodata, dan dokumen lamaran.</p>
+        <p class="subtitle">Kelola 13 kelompok profil &amp; karya ilmiah, visibilitas biodata, tema 4 warna, hingga dokumen lamaran siap ekspor.</p>
       </div>
       <div class="studio-header-actions">
-        <a href="index.html" class="btn-secondary-action">Lihat Halaman Profil</a>
+        <a href="index.html" class="btn-primary studio-nav-cta">
+          <i data-lucide="external-link" class="ui-icon" aria-hidden="true"></i>
+          <span>Lihat Halaman Profil</span>
+        </a>
         <button type="button" id="btn-undo-autobackup" class="btn-secondary-action" hidden>
-          Undo Backup Terakhir
+          <i data-lucide="rotate-ccw" class="ui-icon" aria-hidden="true"></i>
+          <span>Undo Backup Terakhir</span>
         </button>
-        <button type="button" id="btn-studio-reset-profile" class="btn-secondary-action btn-reset-danger">
-          Reset ke profile.txt
+        <button
+          type="button"
+          id="btn-studio-reset-profile"
+          class="btn-secondary-action btn-reset-danger"
+          title="Hapus perubahan lokal browser dan muat ulang data langsung dari ./profile.txt di server (auto-backup dibuat otomatis)"
+        >
+          <i data-lucide="refresh-cw" class="ui-icon" aria-hidden="true"></i>
+          <span>Muat Ulang dari Server (profile.txt)</span>
         </button>
       </div>
     </header>
 
     <!-- Status Aktif Singkat -->
     <div id="studio-status-bar" class="studio-status-bar" aria-live="polite">
-      <span id="studio-source-badge" class="status-pill">Sumber: Memuat...</span>
-      <span id="studio-feedback-text" class="studio-feedback-text">Siap digunakan.</span>
+      <div class="studio-status-left">
+        <span id="studio-source-badge" class="status-tag">Sumber: Memuat...</span>
+        <span id="studio-feedback-text" class="studio-feedback-text">Siap digunakan.</span>
+      </div>
+      <span id="studio-summary-metrics" class="studio-summary-metrics"></span>
     </div>
 
     <!-- Navigasi Mode Kerja Studio -->
@@ -107,7 +123,10 @@
         role="tab"
         aria-selected="true"
         aria-controls="panel-edit"
-      >1. Edit Profil &amp; Kelompok</button>
+      >
+        <i data-lucide="layers" class="ui-icon" aria-hidden="true"></i>
+        <span>Kelola Data Profil</span>
+      </button>
       <button
         type="button"
         id="tab-settings"
@@ -116,7 +135,10 @@
         role="tab"
         aria-selected="false"
         aria-controls="panel-settings"
-      >2. Visibilitas, Privasi &amp; Pagination</button>
+      >
+        <i data-lucide="sliders-horizontal" class="ui-icon" aria-hidden="true"></i>
+        <span>Visibilitas, Privasi &amp; Tema</span>
+      </button>
       <button
         type="button"
         id="tab-resume"
@@ -125,7 +147,10 @@
         role="tab"
         aria-selected="false"
         aria-controls="panel-resume"
-      >3. Resume</button>
+      >
+        <i data-lucide="file-text" class="ui-icon" aria-hidden="true"></i>
+        <span>Resume</span>
+      </button>
       <button
         type="button"
         id="tab-cover-letter"
@@ -134,27 +159,36 @@
         role="tab"
         aria-selected="false"
         aria-controls="panel-cover-letter"
-      >4. Cover Letter</button>
+      >
+        <i data-lucide="mail-check" class="ui-icon" aria-hidden="true"></i>
+        <span>Cover Letter</span>
+      </button>
     </div>
 
-    <!-- PANEL 1: EDIT 11 KELOMPOK PROFIL -->
+    <!-- PANEL 1: EDIT 13 KELOMPOK PROFIL -->
     <section
       id="panel-edit"
-      class="section"
+      class="section studio-workspace-section"
       data-studio-panel="edit"
       role="tabpanel"
       aria-labelledby="tab-edit"
     >
       <div id="studio-workspace-card" class="studio-mobile-group-picker">
-        <label for="studio-mobile-group-select">Pilih Kelompok Profil (Mobile &amp; Cepat)</label>
+        <label for="studio-mobile-group-select">Pilih Kelompok Profil</label>
         <select id="studio-mobile-group-select"></select>
       </div>
 
-      <div id="studio-group-tabs" class="studio-group-tabs" aria-label="Daftar 11 Kelompok Profil"></div>
+      <div class="studio-edit-layout">
+        <aside class="studio-group-sidebar" aria-label="Navigasi Kelompok Profil">
+          <div class="studio-sidebar-head">Kelompok Profil (13)</div>
+          <div id="studio-group-tabs" class="studio-group-tabs" role="navigation" aria-label="Daftar Kelompok Profil"></div>
+        </aside>
 
-      <div id="studio-active-group-banner" class="studio-active-banner"></div>
-
-      <div id="studio-group-editor" class="studio-group-editor"></div>
+        <div class="studio-editor-main">
+          <div id="studio-active-group-banner" class="studio-active-banner"></div>
+          <div id="studio-group-editor" class="studio-group-editor"></div>
+        </div>
+      </div>
     </section>
 
     <!-- PANEL 2: SETTINGS VISIBILITAS, PRIVASI & PAGINATION -->
@@ -172,7 +206,7 @@
       </h2>
       <p class="setting-hint">
         Atur kolom biodata mana saja yang tampil di <strong>Profile &amp; Resume</strong> serta <strong>Cover Letter</strong>,
-        opsi privasi halaman publik, dan jumlah item per halaman pada modal paginasi.
+        bahasa dokumen lamaran, opsi privasi halaman publik, dan jumlah item per halaman pada modal paginasi.
       </p>
 
       <div class="pagination-setting-box">
@@ -183,13 +217,91 @@
         <input type="number" id="studio-items-per-page" min="1" max="100" value="7" />
       </div>
 
+      <div class="pagination-setting-box">
+        <label for="studio-document-lang">
+          <span>Bahasa Dokumen (Resume &amp; Cover Letter)</span>
+          <span class="setting-hint">Mengatur label heading surat, tanggal, dan salam penutup</span>
+        </label>
+        <select id="studio-document-lang" class="compact-select">
+          <option value="id">Bahasa Indonesia</option>
+          <option value="en">English (International)</option>
+        </select>
+      </div>
+
       <div class="sub-form-box" style="margin-bottom: 14px;">
-        <h4>Privasi Halaman Publik</h4>
+        <div class="theme-settings-header">
+          <h4>Tema, Palet 4 Warna &amp; Nuansa Halaman Profil</h4>
+          <button type="button" id="btn-reset-theme" class="btn-mini">Reset Default</button>
+        </div>
+        <p class="setting-hint" style="margin-bottom: 12px;">
+          Atur komposisi hingga 4 warna aksen untuk membedakan tiap kelompok bagian profil serta nuansa latar halaman. Pengaturan ini ikut tersimpan di <code>.txt</code> dan link berbagi.
+        </p>
+        <div class="theme-settings-grid">
+          <div>
+            <span class="theme-field-label">Preset Palet Warna</span>
+            <div id="studio-theme-palettes" class="theme-palettes-list"></div>
+          </div>
+          <div>
+            <span class="theme-field-label">Mode Warna Bagian</span>
+            <select id="studio-theme-color-mode" class="compact-select" style="width: 100%; margin-bottom: 10px;">
+              <option value="multi">4 Warna Beragam (Berbeda per Bagian)</option>
+              <option value="single">1 Warna Seragam (Monokrom)</option>
+            </select>
+            <label style="display:block; font-size:0.85rem; font-weight:600;">
+              Nuansa Latar &amp; Hero
+              <select id="studio-theme-surface-tone" class="compact-select" style="width: 100%; margin-top: 6px;">
+                <option value="cool">Cool Slate (Default)</option>
+                <option value="warm">Warm Paper</option>
+                <option value="mint">Soft Mint</option>
+                <option value="mist">Cool Mist</option>
+                <option value="contrast">Slate + Dark Hero</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="theme-slots-wrap">
+          <span class="theme-field-label">Kustomisasi 4 Warna Bagian</span>
+          <div id="studio-theme-slots" class="theme-slots-grid">
+            <label class="theme-slot-card">
+              <span class="theme-slot-title">Warna 1 · Utama</span>
+              <small class="theme-slot-desc">Hero, Biodata, Bio, Book, Project</small>
+              <div class="theme-slot-input-row">
+                <input type="color" id="studio-theme-slot-1" data-theme-slot="accentColor" value="#1d4ed8" />
+                <span id="studio-theme-hex-1" class="theme-slot-hex">#1d4ed8</span>
+              </div>
+            </label>
+            <label class="theme-slot-card" data-multi-color-slot="1">
+              <span class="theme-slot-title">Warna 2 · Karier &amp; Riset</span>
+              <small class="theme-slot-desc">Education, Achievement, Publication, Org</small>
+              <div class="theme-slot-input-row">
+                <input type="color" id="studio-theme-slot-2" data-theme-slot="secondaryColor" value="#0f766e" />
+                <span id="studio-theme-hex-2" class="theme-slot-hex">#0f766e</span>
+              </div>
+            </label>
+            <label class="theme-slot-card" data-multi-color-slot="1">
+              <span class="theme-slot-title">Warna 3 · Pengalaman</span>
+              <small class="theme-slot-desc">Experience, Course, Social</small>
+              <div class="theme-slot-input-row">
+                <input type="color" id="studio-theme-slot-3" data-theme-slot="tertiaryColor" value="#6d28d9" />
+                <span id="studio-theme-hex-3" class="theme-slot-hex">#6d28d9</span>
+              </div>
+            </label>
+            <label class="theme-slot-card" data-multi-color-slot="1">
+              <span class="theme-slot-title">Warna 4 · Keahlian</span>
+              <small class="theme-slot-desc">Skill, Language, Interest</small>
+              <div class="theme-slot-input-row">
+                <input type="color" id="studio-theme-slot-4" data-theme-slot="quaternaryColor" value="#b45309" />
+                <span id="studio-theme-hex-4" class="theme-slot-hex">#b45309</span>
+              </div>
+            </label>
+          </div>
+          <div id="studio-theme-live-preview" class="theme-live-preview" aria-label="Pratinjau komposisi 4 warna"></div>
+        </div>
+      </div>
+
+      <div class="sub-form-box" style="margin-bottom: 14px;">
+        <h4>Privasi Mesin Pencari</h4>
         <div class="studio-form-grid">
-          <label class="checkbox-inline">
-            <input type="checkbox" id="studio-show-owner-tools" checked />
-            Tampilkan tombol Studio, Backup .txt, dan tautan Default profile.txt di halaman publik
-          </label>
           <label class="checkbox-inline">
             <input type="checkbox" id="studio-noindex-toggle" />
             Tambahkan meta robots <code>noindex</code> pada halaman publik agar tidak diindeks mesin pencari
@@ -232,8 +344,8 @@
             <span>Template:</span>
             <select id="resume-template-select">
               <option value="clean-modern">Clean Modern</option>
-              <option value="classic-formal">Classic Formal</option>
-              <option value="compact">Compact</option>
+              <option value="classic-formal">Classic Formal (ATS)</option>
+              <option value="compact">Compact (1 Halaman)</option>
             </select>
           </label>
           <button type="button" id="btn-print-pdf" class="btn-secondary-action">Cetak / Simpan PDF (A4)</button>
@@ -298,8 +410,23 @@
               <input type="checkbox" name="includeSignature" checked />
               Sertakan Tanda Tangan (Signature dari Bio)
             </label>
+
+            <div class="full-span cl-helper-bar">
+              <div class="cl-preset-wrap">
+                <span class="cl-helper-label">Preset Draf:</span>
+                <button type="button" class="btn-mini" data-cl-preset="id-formal">ID Formal</button>
+                <button type="button" class="btn-mini" data-cl-preset="en-pro">EN Professional</button>
+              </div>
+              <div class="cl-token-wrap">
+                <span class="cl-helper-label">Sisip Variabel:</span>
+                <button type="button" class="btn-mini" data-cl-token="{{recipient}}">{{recipient}}</button>
+                <button type="button" class="btn-mini" data-cl-token="{{company}}">{{company}}</button>
+                <button type="button" class="btn-mini" data-cl-token="{{position}}">{{position}}</button>
+              </div>
+            </div>
+
             <label class="full-span">Isi Surat Lamaran (pisahkan paragraf dengan baris kosong)
-              <textarea name="body" rows="7" placeholder="Tuliskan paragraf pembuka, alasan melamar, dan penutup..."></textarea>
+              <textarea name="body" rows="8" placeholder="Tuliskan paragraf pembuka, alasan melamar, dan penutup..."></textarea>
             </label>
             <div class="full-span form-actions">
               <button type="submit" class="btn-primary">Simpan Cover Letter</button>
@@ -346,7 +473,7 @@
           <div class="studio-form-grid" style="margin-bottom: 10px;">
             <label>Mode Ekspor / Tautan Berbagi
               <select id="export-privacy-mode">
-                <option value="public">Ekspor Publik (Buang field biodata tersembunyi)</option>
+                <option value="public">Ekspor Publik (Buang field tersembunyi &amp; draf Cover Letter)</option>
                 <option value="full">Ekspor Lengkap / Backup Pribadi (Semua field)</option>
               </select>
             </label>
@@ -360,6 +487,7 @@
 
           <div class="portability-actions">
             <button type="button" id="btn-export-txt" class="btn-secondary-action">Download .txt</button>
+            <button type="button" id="btn-export-github-profile" class="btn-secondary-action" title="Unduh profile.txt versi publik siap upload ke GitHub Pages">Export profile.txt (GitHub)</button>
             <label class="btn-secondary-action file-upload-label">
               <span>Restore dari .txt</span>
               <input type="file" id="input-import-txt" accept=".txt,application/json" hidden />
@@ -389,7 +517,7 @@
     </p>
   </footer>
 
-  <script src="app.js" defer></script>
-  <script src="script.js" defer></script>
+  <script src="./app.js" defer></script>
+  <script src="./script.js" defer></script>
 </body>
 </html>

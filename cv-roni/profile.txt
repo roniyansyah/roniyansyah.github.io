@@ -1,10 +1,24 @@
 {
   "meta": {
-    "schemaVersion": "1.5",
+    "schemaVersion": "1.7",
     "updatedAt": "2026-12-16T19:23:00+08:00"
   },
   "settings": {
     "itemsPerPage": 7,
+    "noindex": false,
+    "documentLang": "id",
+    "resumeTemplate": "clean-modern",
+    "coverLetterTemplate": "formal-standard",
+    "theme": {
+      "accentPreset": "cobalt",
+      "palettePreset": "harmony",
+      "colorMode": "multi",
+      "accentColor": "#1d4ed8",
+      "secondaryColor": "#0f766e",
+      "tertiaryColor": "#6d28d9",
+      "quaternaryColor": "#b45309",
+      "surfaceTone": "cool"
+    },
     "biodataVisibility": [
       { "key": "avatar", "label": "Profile Photo / Avatar", "profileResume": true, "coverLetter": false },
       { "key": "fullName", "label": "Full Name", "profileResume": true, "coverLetter": true },
@@ -28,7 +42,7 @@
     "bio": {
       "icon": "user",
       "data": {
-        "avatar": "./assets/avatar.jpg",
+        "avatar": "",
         "fullName": "Nama Lengkap Anda",
         "nickName": "Panggilan",
         "professionalTitle": "S.Kom.",
@@ -51,7 +65,7 @@
         "whatsappEnabled": true,
         "whatsappNumber": "6281234567890",
         "whatsappMessage": "Halo, saya ingin terhubung terkait profil/portofolio Anda.",
-        "signature": "./assets/signature.png"
+        "signature": ""
       }
     },
     "education": {
@@ -137,6 +151,38 @@
         }
       ]
     },
+    "scientificPublication": {
+      "icon": "scroll-text",
+      "items": [
+        {
+          "id": "pub-1",
+          "title": "Lightweight Client-Side State Architecture for Portable Web Portfolios",
+          "authors": "Nama Lengkap Anda, Dr. Ahmad Pratama",
+          "journalOrConference": "Journal of Web Engineering & Static Systems",
+          "publicationType": "Journal Article",
+          "year": "2025",
+          "doiOrUrl": "https://doi.org/10.1000/jwe.2025.001",
+          "abstractOrNote": "Kajian perancangan antarmuka web portabel tanpa ketergantungan backend menggunakan kompresi state sisi klien.",
+          "image": ""
+        }
+      ]
+    },
+    "book": {
+      "icon": "book-marked",
+      "items": [
+        {
+          "id": "bok-1",
+          "title": "Arsitektur Web Ringan: Membangun Aplikasi Tanpa Server",
+          "role": "Author",
+          "publisher": "Pustaka Kode Nusantara",
+          "year": "2025",
+          "isbn": "978-623-0000-01-2",
+          "url": "https://contoh-penerbit.id/arsitektur-web-ringan",
+          "description": "Panduan praktis membangun aplikasi web cepat, portabel, dan mudah dipelihara dengan standar HTML, CSS, dan JavaScript modern.",
+          "image": ""
+        }
+      ]
+    },
     "language": {
       "icon": "languages",
       "items": [
@@ -213,6 +259,6 @@
     "position": "Frontend Web Developer",
     "date": "2026-12-16",
     "includeSignature": true,
-    "body": "Dengan hormat,\n\nMelalui surat ini, saya bermaksud mengajukan lamaran pekerjaan untuk posisi Frontend Web Developer di PT Teknologi Maju Bersama. Dengan latar belakang pendidikan serta pengalaman yang relevan, saya siap berkontribusi secara maksimal bagi tim.\n\nSebagai bahan pertimbangan, saya lampirkan profil, riwayat pengalaman, dan portofolio saya. Besar harapan saya untuk dapat berdiskusi lebih lanjut melalui sesi wawancara.\n\nAtas perhatian dan kesempatan yang diberikan, saya ucapkan terima kasih."
+    "body": "Dengan hormat,\n\nMelalui surat ini, saya bermaksud mengajukan lamaran pekerjaan untuk posisi {{position}} di {{company}}. Dengan latar belakang pendidikan serta pengalaman yang relevan, saya siap berkontribusi secara maksimal bagi tim.\n\nSebagai bahan pertimbangan, saya lampirkan profil, riwayat pengalaman, dan portofolio saya. Besar harapan saya untuk dapat berdiskusi lebih lanjut melalui sesi wawancara.\n\nAtas perhatian dan kesempatan yang diberikan, saya ucapkan terima kasih."
   }
 }
