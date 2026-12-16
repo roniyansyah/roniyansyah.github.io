@@ -1,15 +1,15 @@
 {
   "meta": {
     "schemaVersion": "1.5",
-    "updatedAt": "2026-12-16T18:30:00Z"
+    "updatedAt": "2026-12-16T19:23:00+08:00"
   },
   "settings": {
     "itemsPerPage": 7,
     "biodataVisibility": [
+      { "key": "avatar", "label": "Profile Photo / Avatar", "profileResume": true, "coverLetter": false },
       { "key": "fullName", "label": "Full Name", "profileResume": true, "coverLetter": true },
       { "key": "nickName", "label": "Nick Name", "profileResume": false, "coverLetter": false },
       { "key": "professionalTitle", "label": "Professional Title", "profileResume": true, "coverLetter": true },
-      { "key": "avatar", "label": "Profile Avatar / Photo", "profileResume": true, "coverLetter": false },
       { "key": "cityOfBirth", "label": "City of Birth", "profileResume": true, "coverLetter": true },
       { "key": "placeOfBirth", "label": "Place of Birth", "profileResume": false, "coverLetter": false },
       { "key": "dateOfBirth", "label": "Date of Birth", "profileResume": true, "coverLetter": true },
@@ -28,7 +28,7 @@
     "bio": {
       "icon": "user",
       "data": {
-        "avatar": "./assets/avatar.jpg",
+        "avatar": "./assets/avatar.png",
         "fullName": "Nama Lengkap Anda",
         "nickName": "Panggilan",
         "professionalTitle": "S.Kom.",
@@ -45,12 +45,12 @@
         "heightCm": 172,
         "weightKg": 65,
         "phone": "+62 812-3456-7890",
-        "whatsappEnabled": true,
-        "whatsappNumber": "6281234567890",
-        "whatsappMessage": "Halo, saya tertarik terhubung setelah melihat profil portofolio Anda.",
         "email": "nama.anda@email.com",
         "address": "Banjarbaru, Kalimantan Selatan, Indonesia",
         "lastEducation": "S1 Teknik Informatika",
+        "whatsappEnabled": true,
+        "whatsappNumber": "6281234567890",
+        "whatsappMessage": "Halo, saya ingin terhubung terkait profil/portofolio Anda.",
         "signature": "./assets/signature.png"
       }
     },

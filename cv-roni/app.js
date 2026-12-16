@@ -1,5 +1,5 @@
 /**
- * app.js - State & Data Engine (v1.5)
+ * app.js - State & Data Engine
  * Portable Profile, Resume & Cover Letter Builder (GitHub Pages Edition)
  */
 
@@ -46,10 +46,10 @@
       settings: {
         itemsPerPage: DEFAULT_ITEMS_PER_PAGE,
         biodataVisibility: [
+          { key: "avatar", label: "Profile Photo / Avatar", profileResume: true, coverLetter: false },
           { key: "fullName", label: "Full Name", profileResume: true, coverLetter: true },
           { key: "nickName", label: "Nick Name", profileResume: false, coverLetter: false },
           { key: "professionalTitle", label: "Professional Title", profileResume: true, coverLetter: true },
-          { key: "avatar", label: "Profile Avatar / Photo", profileResume: true, coverLetter: false },
           { key: "cityOfBirth", label: "City of Birth", profileResume: true, coverLetter: true },
           { key: "placeOfBirth", label: "Place of Birth", profileResume: false, coverLetter: false },
           { key: "dateOfBirth", label: "Date of Birth", profileResume: true, coverLetter: true },
@@ -85,12 +85,12 @@
             heightCm: "",
             weightKg: "",
             phone: "",
-            whatsappEnabled: false,
-            whatsappNumber: "",
-            whatsappMessage: "",
             email: "",
             address: "",
             lastEducation: "",
+            whatsappEnabled: false,
+            whatsappNumber: "",
+            whatsappMessage: "",
             signature: ""
           }
         },
@@ -118,7 +118,7 @@
   }
 
   let currentState = createDefaultState();
-  let currentSource = "default";
+  let currentSource = "default"; // "url" | "localStorage" | "profile.txt" | "default"
   const listeners = new Set();
 
   function deepClone(obj) {
@@ -130,12 +130,17 @@
     return `${prefix || "item"}-${Date.now().toString(36)}-${rand}`;
   }
 
-  function normalizeItemsPerPage(val) {
-    const parsed = parseInt(val, 10);
-    if (!Number.isFinite(parsed) || parsed < 1) return DEFAULT_ITEMS_PER_PAGE;
-    return Math.min(100, parsed);
+  function sanitizeItemsPerPage(value) {
+    const parsed = parseInt(value, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      return DEFAULT_ITEMS_PER_PAGE;
+    }
+    return Math.min(parsed, 100);
   }
 
+  /**
+   * Menggabungkan data mentah dengan struktur bawaan agar key baru tetap aman
+   */
   function normalizeState(raw) {
     const base = createDefaultState();
     if (!raw || typeof raw !== "object") return base;
@@ -145,7 +150,7 @@
     }
 
     if (raw.settings && typeof raw.settings === "object") {
-      base.settings.itemsPerPage = normalizeItemsPerPage(raw.settings.itemsPerPage);
+      base.settings.itemsPerPage = sanitizeItemsPerPage(raw.settings.itemsPerPage);
 
       if (Array.isArray(raw.settings.biodataVisibility)) {
         const incomingMap = new Map(
@@ -239,6 +244,11 @@
     return currentSource;
   }
 
+  function getItemsPerPage(stateOverride = null) {
+    const st = stateOverride || currentState;
+    return sanitizeItemsPerPage(st?.settings?.itemsPerPage);
+  }
+
   function saveToLocalStorage(stateObj) {
     try {
       const toSave = stateObj || currentState;
@@ -269,7 +279,14 @@
     return getState();
   }
 
+  /**
+   * Data Precedence:
+   * 1. URL Parameter (?data=) via LZString
+   * 2. localStorage Browser
+   * 3. File ./profile.txt
+   */
   async function loadState() {
+    // 1. Cek parameter URL ?data=
     try {
       const params = new URLSearchParams(window.location.search);
       const compressed = params.get("data");
@@ -287,6 +304,7 @@
       console.warn("[ProfileApp] Parameter ?data= tidak valid, lanjut ke localStorage:", err);
     }
 
+    // 2. Cek localStorage
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -300,6 +318,7 @@
       console.warn("[ProfileApp] Data localStorage rusak, lanjut ke profile.txt:", err);
     }
 
+    // 3. Ambil bawaan dari ./profile.txt
     try {
       const response = await fetch(DEFAULT_PROFILE_PATH, { cache: "no-cache" });
       if (!response.ok) {
@@ -320,6 +339,9 @@
     }
   }
 
+  /**
+   * Menyimpan data yang dibuka dari ?data= ke localStorage perangkat ini
+   */
   function saveSharedStateToDevice() {
     const ok = saveToLocalStorage(currentState);
     if (ok) {
@@ -329,6 +351,9 @@
     return ok;
   }
 
+  /**
+   * Reset localStorage dan muat ulang dari ./profile.txt
+   */
   async function resetToDefaultProfile() {
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -337,6 +362,10 @@
     }
     return loadState();
   }
+
+  // =========================================================================
+  // HELPER FORMATTING & FILTERING BIODATA
+  // =========================================================================
 
   function formatFullNameWithTitle(bioData) {
     const bio = bioData || currentState.profile.bio.data;
@@ -367,8 +396,8 @@
 
   function isBiodataVisible(key, target = "profileResume", stateOverride = null) {
     const state = stateOverride || currentState;
-    const visibilityList = (state.settings && state.settings.biodataVisibility) || [];
-    const found = visibilityList.find((row) => row.key === key);
+    const list = state?.settings?.biodataVisibility || [];
+    const found = list.find((item) => item.key === key);
     return found ? Boolean(found[target]) : false;
   }
 
@@ -378,9 +407,10 @@
     const bio = (state.profile && state.profile.bio && state.profile.bio.data) || {};
 
     return visibilityList
-      .filter((row) => Boolean(row[target]) && row.key !== "avatar")
+      .filter((row) => row.key !== "avatar" && Boolean(row[target]))
       .map((row) => {
         let value = "";
+
         if (row.key === "heightWeight") {
           value = formatHeightWeight(bio);
         } else if (row.key === "fullName") {
@@ -397,17 +427,9 @@
       });
   }
 
-  function getItemsPerPage(stateOverride = null) {
-    const state = stateOverride || currentState;
-    return normalizeItemsPerPage(state.settings && state.settings.itemsPerPage);
-  }
-
-  function updateItemsPerPage(count) {
-    return setState((draft) => {
-      draft.settings.itemsPerPage = normalizeItemsPerPage(count);
-      return draft;
-    });
-  }
+  // =========================================================================
+  // OPERASI UPDATE BIO, SETTINGS, COVER LETTER & 10 KELOMPOK LIST
+  // =========================================================================
 
   function updateBio(partialBio) {
     return setState((draft) => {
@@ -424,6 +446,13 @@
       if (draft.profile[sectionKey]) {
         draft.profile[sectionKey].icon = String(iconName || "").trim();
       }
+      return draft;
+    });
+  }
+
+  function updateItemsPerPage(itemsPerPage) {
+    return setState((draft) => {
+      draft.settings.itemsPerPage = sanitizeItemsPerPage(itemsPerPage);
       return draft;
     });
   }
@@ -518,6 +547,10 @@
     });
   }
 
+  // =========================================================================
+  // BACKUP / RESTORE (.TXT) & SHAREABLE LINK (?data=)
+  // =========================================================================
+
   function exportTxt(dataOverride = null, filename = "profile.txt") {
     const dataToExport = normalizeState(dataOverride || currentState);
     dataToExport.meta.updatedAt = new Date().toISOString();
@@ -597,6 +630,7 @@
     getState,
     setState,
     getDataSource,
+    getItemsPerPage,
     subscribe,
     saveSharedStateToDevice,
     resetToDefaultProfile,
@@ -604,10 +638,9 @@
     formatHeightWeight,
     isBiodataVisible,
     getFilteredBiodata,
-    getItemsPerPage,
-    updateItemsPerPage,
     updateBio,
     updateSectionIcon,
+    updateItemsPerPage,
     updateBiodataVisibility,
     updateCoverLetter,
     addSectionItem,

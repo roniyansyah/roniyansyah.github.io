@@ -22,9 +22,8 @@
     "socialMedia"
   ];
 
-  // State UI halaman profil publik
   const profileUiState = {
-    expandedSections: {}, // default false (collapsed dengan preview gradien transparan)
+    expandedSections: {},
     activeTocSection: "bio",
     modalSectionKey: null,
     modalPage: 1
@@ -174,7 +173,6 @@
 
     if (brandEl) brandEl.textContent = bio.nickName || bio.fullName || "Profile.";
 
-    // Avatar dengan dukungan path repo, URL, atau data-URL + fallback ke inisial
     const showAvatarSetting = APP().isBiodataVisible("avatar", "profileResume", state);
     const safeAvatarUrl = showAvatarSetting ? sanitizeUrl(bio.avatar) : "";
 
@@ -282,7 +280,12 @@
       const rows = [
         ["Full Name", APP().formatFullNameWithTitle(d)],
         ["Nick Name", d.nickName],
-        ["Professional Title", d.professionalTitle ? `${d.professionalTitle} (${d.titlePosition === "prefix" ? "Awal Nama" : "Akhir Nama"})` : ""],
+        [
+          "Professional Title",
+          d.professionalTitle
+            ? `${d.professionalTitle} (${d.titlePosition === "prefix" ? "Awal Nama" : "Akhir Nama"})`
+            : ""
+        ],
         ["City of Birth", d.cityOfBirth],
         ["Place of Birth", d.placeOfBirth],
         ["Date of Birth", d.dateOfBirth],
@@ -412,7 +415,8 @@
 
     if (sectionKey === "courseTraining") {
       return `<div class="card-list">${items
-        .map((crs) => `
+        .map(
+          (crs) => `
           <article class="list-card">
             <h3>${escapeHtml(crs.title || "")}</h3>
             <div class="item-meta">
@@ -422,7 +426,8 @@
             </div>
             ${crs.note ? `<p class="item-desc">${escapeHtml(crs.note)}</p>` : ""}
           </article>
-        `)
+        `
+        )
         .join("")}</div>`;
     }
 
@@ -445,7 +450,8 @@
 
     if (sectionKey === "organization") {
       return `<div class="timeline">${items
-        .map((org) => `
+        .map(
+          (org) => `
           <article class="timeline-item">
             <h3>${escapeHtml(org.organizationName || "")}</h3>
             <div class="item-meta">
@@ -454,7 +460,8 @@
             </div>
             ${org.description ? `<p class="item-desc">${escapeHtml(org.description)}</p>` : ""}
           </article>
-        `)
+        `
+        )
         .join("")}</div>`;
     }
 
@@ -497,12 +504,14 @@
 
     if (sectionKey === "interest") {
       return `<div class="interests-list">${items
-        .map((intr) => `
+        .map(
+          (intr) => `
           <div class="interest-chip">
             <strong>${escapeHtml(intr.name || "")}</strong>
             ${intr.note ? `<span>${escapeHtml(intr.note)}</span>` : ""}
           </div>
-        `)
+        `
+        )
         .join("")}</div>`;
     }
 
@@ -538,7 +547,7 @@
     const isExpanded = Boolean(profileUiState.expandedSections[sectionKey]);
     const itemsPerPage = APP().getItemsPerPage(state);
 
-    const allItems = sectionKey === "bio" ? [] : (Array.isArray(sec.items) ? sec.items : []);
+    const allItems = sectionKey === "bio" ? [] : Array.isArray(sec.items) ? sec.items : [];
     const totalCount = sectionKey === "bio" ? 1 : allItems.length;
     const visibleItems = sectionKey === "bio" ? [] : allItems.slice(0, itemsPerPage);
     const hasMore = sectionKey !== "bio" && allItems.length > itemsPerPage;
@@ -606,7 +615,7 @@
   }
 
   // =========================================================================
-  // MODAL PAGINATION UNTUK "LOAD MORE" (DEFAULT 7 DATA PER HALAMAN)
+  // MODAL PAGINATION UNTUK "LOAD MORE"
   // =========================================================================
 
   function openPaginationModal(sectionKey, page = 1) {
@@ -1228,7 +1237,10 @@
         expItems.length
           ? `<section class="doc-block"><h3>Experience</h3>${expItems
               .map(
-                (e) => `<div class="doc-entry"><strong>${escapeHtml(e.role || "")}</strong> — <span>${escapeHtml(e.company || "")}</span> (${escapeHtml([e.startDate, e.isCurrent ? "Present" : e.endDate].filter(Boolean).join(" - "))})<p>${escapeHtml(e.description || "")}</p></div>`
+                (e) =>
+                  `<div class="doc-entry"><strong>${escapeHtml(e.role || "")}</strong> — <span>${escapeHtml(e.company || "")}</span> (${escapeHtml(
+                    [e.startDate, e.isCurrent ? "Present" : e.endDate].filter(Boolean).join(" - ")
+                  )})<p>${escapeHtml(e.description || "")}</p></div>`
               )
               .join("")}</section>`
           : ""
@@ -1238,14 +1250,21 @@
           ? `<section class="doc-block"><h3>Education</h3>${eduItems
               .map((ed) => {
                 const isFormal = ed.type !== "informal";
-                return `<div class="doc-entry"><strong>${escapeHtml(ed.schoolOrCampus || "")}</strong> ${isFormal && ed.department ? `— <span>${escapeHtml(ed.department)}</span>` : ""} (${escapeHtml([ed.entryYear, ed.graduationYear].filter(Boolean).join(" - "))})${isFormal && ed.score ? ` • Skor: ${escapeHtml(ed.score)}` : ""}${ed.note ? `<p>${escapeHtml(ed.note)}</p>` : ""}</div>`;
+                return `<div class="doc-entry"><strong>${escapeHtml(ed.schoolOrCampus || "")}</strong> ${
+                  isFormal && ed.department ? `— <span>${escapeHtml(ed.department)}</span>` : ""
+                } (${escapeHtml([ed.entryYear, ed.graduationYear].filter(Boolean).join(" - "))})${
+                  isFormal && ed.score ? ` • Skor: ${escapeHtml(ed.score)}` : ""
+                }${ed.note ? `<p>${escapeHtml(ed.note)}</p>` : ""}</div>`;
               })
               .join("")}</section>`
           : ""
       }
       ${
         skillItems.length
-          ? `<section class="doc-block"><h3>Skills</h3><p>${skillItems.map((s) => escapeHtml(s.name || "")).filter(Boolean).join(" • ")}</p></section>`
+          ? `<section class="doc-block"><h3>Skills</h3><p>${skillItems
+              .map((s) => escapeHtml(s.name || ""))
+              .filter(Boolean)
+              .join(" • ")}</p></section>`
           : ""
       }
     `;
@@ -1283,8 +1302,18 @@
       <div class="cl-meta-top">
         ${cl.date ? `<p class="cl-date">${escapeHtml(cl.date)}</p>` : ""}
         <p>Kepada Yth.<br/><strong>${escapeHtml(cl.recipient || "HRD / Recruiter")}</strong></p>
-        ${cl.company ? `<p><strong>${escapeHtml(cl.company)}</strong>${cl.companyAddress ? `<br/>${escapeHtml(cl.companyAddress)}` : ""}</p>` : ""}
-        ${cl.position ? `<p class="cl-subject"><strong>Perihal:</strong> Lamaran Posisi ${escapeHtml(cl.position)}</p>` : ""}
+        ${
+          cl.company
+            ? `<p><strong>${escapeHtml(cl.company)}</strong>${
+                cl.companyAddress ? `<br/>${escapeHtml(cl.companyAddress)}` : ""
+              }</p>`
+            : ""
+        }
+        ${
+          cl.position
+            ? `<p class="cl-subject"><strong>Perihal:</strong> Lamaran Posisi ${escapeHtml(cl.position)}</p>`
+            : ""
+        }
       </div>
       ${
         senderBiodata.length
