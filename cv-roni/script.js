@@ -24,6 +24,8 @@
     "socialMedia"
   ];
 
+  const PROFILE_SECTION_ORDER = SECTION_ORDER.filter((key) => key !== "bio");
+
   const profileUiState = {
     activeTocSection: "biodata",
     modalSectionKey: null,
@@ -36,20 +38,46 @@
   const studioUiState = {
     activeTab: "edit",
     activeGroup: "bio",
+    activeSettingsSection: "items",
     editingItemId: null,
     itemFilterQuery: "",
+    resumeLang: "id",
+    coverLetterLang: "id",
     resumeTemplate: "clean-modern",
     coverLetterTemplate: "formal-standard",
     mobileClPreview: false,
     coverLetterDraft: null,
-    forceEditorRender: false
+    forceEditorRender: false,
+    activeModal: null,
+    modalTriggerEl: null,
+    themeEditMode: false,
+    themeDraft: null,
+    privacyEditMode: false,
+    privacyDraft: false,
+    visibilityEditMode: false,
+    visibilityDraft: null,
+    dirty: {
+      bio: false,
+      item: false,
+      coverLetter: false
+    },
+    baselines: {
+      bio: null,
+      item: null,
+      coverLetter: null
+    },
+    draftBannerDismissedSession: false
   };
 
   let scrollSpyBound = false;
   let tocFadeTimer = null;
   let toastTimer = null;
   let clDebounceTimer = null;
+  let draftDebounceTimer = null;
   let lastRenderedSignature = "";
+  let confirmResolveFn = null;
+  let confirmTriggerEl = null;
+  let confirmPrevOverflow = "";
 
   // =========================================================================
   // UTILITAS UI, KEAMANAN TEKS & NOTIFIKASI
@@ -93,7 +121,105 @@
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toast.hidden = true;
-    }, 3400);
+    }, 3600);
+  }
+
+  function delayMs(ms = 420) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function setProcessStatus(boxId, status, message) {
+    const box = document.getElementById(boxId);
+    if (!box) return;
+
+    box.classList.remove("is-processing", "is-finish", "is-failed", "is-warning");
+
+    if (!status) {
+      box.hidden = true;
+      box.innerHTML = "";
+      return;
+    }
+
+    box.hidden = false;
+    if (status === "processing") {
+      box.classList.add("is-processing");
+      box.innerHTML = `
+        <span class="process-spinner" aria-hidden="true"></span>
+        <div class="process-status-text">
+          <strong>Memproses...</strong>
+          <span>${escapeHtml(message || "Mohon tunggu sebentar.")}</span>
+        </div>
+      `;
+      return;
+    }
+
+    if (status === "finish") {
+      box.classList.add("is-finish");
+      box.innerHTML = `
+        <span class="process-badge-icon" aria-hidden="true">${iconTag("check-circle-2", "ui-icon")}</span>
+        <div class="process-status-text">
+          <strong>Finish</strong>
+          <span>${escapeHtml(message || "Proses berhasil diselesaikan.")}</span>
+        </div>
+      `;
+      refreshIcons(box);
+      return;
+    }
+
+    if (status === "warning") {
+      box.classList.add("is-warning");
+      box.innerHTML = `
+        <span class="process-badge-icon" aria-hidden="true">${iconTag("alert-triangle", "ui-icon")}</span>
+        <div class="process-status-text">
+          <strong>Finish (Perlu Perhatian)</strong>
+          <span>${escapeHtml(message || "")}</span>
+        </div>
+      `;
+      refreshIcons(box);
+      return;
+    }
+
+    box.classList.add("is-failed");
+    box.innerHTML = `
+      <span class="process-badge-icon" aria-hidden="true">${iconTag("x-circle", "ui-icon")}</span>
+      <div class="process-status-text">
+        <strong>Failed (Gagal / Error)</strong>
+        <span>${escapeHtml(message || "Terjadi kesalahan saat memproses.")}</span>
+      </div>
+    `;
+    refreshIcons(box);
+  }
+
+  async function runAnimatedProcess(boxId, processingText, busyEls, taskFn) {
+    const controls = Array.isArray(busyEls) ? busyEls.filter(Boolean) : [];
+    controls.forEach((el) => {
+      if ("disabled" in el) el.disabled = true;
+      el.classList.add("is-busy");
+    });
+
+    setProcessStatus(boxId, "processing", processingText);
+
+    try {
+      const [result] = await Promise.all([Promise.resolve().then(taskFn), delayMs(420)]);
+      if (result && result.status === "failed") {
+        setProcessStatus(boxId, "failed", result.message);
+        return result;
+      }
+      if (result && result.status === "warning") {
+        setProcessStatus(boxId, "warning", result.message);
+        return result;
+      }
+      setProcessStatus(boxId, "finish", (result && result.message) || "Proses selesai.");
+      return result;
+    } catch (err) {
+      setProcessStatus(boxId, "failed", err && err.message ? err.message : "Error tidak diketahui.");
+      return { status: "failed", message: err && err.message ? err.message : "Error tidak diketahui." };
+    } finally {
+      controls.forEach((el) => {
+        if ("disabled" in el) el.disabled = false;
+        el.classList.remove("is-busy");
+      });
+    }
   }
 
   function getInitials(name) {
@@ -434,7 +560,14 @@
     if (loadResult && loadResult.error) {
       banner.hidden = false;
       textEl.textContent = loadResult.error;
-      actionsEl.innerHTML = `<a href="studio.html#studio-bookmarks-card" class="btn-banner btn-banner-primary">Buka Restore .txt</a>`;
+      const isStudio = document.body.getAttribute("data-page") === "studio";
+      actionsEl.innerHTML = isStudio
+        ? `<button type="button" id="btn-notice-open-backup" class="btn-banner btn-banner-primary">Buka Import .txt</button>`
+        : `<a href="studio.html" class="btn-banner btn-banner-primary">Buka Studio &amp; Import .txt</a>`;
+      const btnOpen = document.getElementById("btn-notice-open-backup");
+      if (btnOpen) {
+        btnOpen.addEventListener("click", () => openStudioModal("backup", btnOpen));
+      }
       return;
     }
 
@@ -448,7 +581,11 @@
         if (btnLoad) {
           btnLoad.addEventListener("click", () => {
             APP().saveAutoBackup("before-remote-update");
-            APP().setState(res.remoteState, { persist: true, source: "profile.txt" });
+            APP().setState(res.remoteState, {
+              persist: true,
+              source: "profile.txt",
+              sourceOrigin: res.remoteState?.meta?.sourceOrigin
+            });
             banner.hidden = true;
             showToast("Data diperbarui dari ./profile.txt (backup lama tersimpan).");
           });
@@ -461,11 +598,76 @@
   // RENDERER HALAMAN MY PROFILE (index.html)
   // =========================================================================
 
+  function renderHeroHighlightsMarkup(state) {
+    const expItems = Array.isArray(state.profile?.experience?.items)
+      ? state.profile.experience.items
+      : [];
+    const projItems = Array.isArray(state.profile?.project?.items)
+      ? state.profile.project.items
+      : [];
+
+    if (!expItems.length && !projItems.length) return "";
+
+    const buildGroupCard = (targetId, iconName, labelText, items, formatter) => {
+      if (!items.length) return "";
+      const preview = items.slice(0, 3);
+      const extraCount = items.length - preview.length;
+      return `
+        <div class="hero-highlight-card">
+          <div class="hero-highlight-head">
+            <span class="hero-highlight-label">
+              ${iconTag(iconName, "ui-icon")}
+              <span>${escapeHtml(labelText)}</span>
+            </span>
+            <a href="#${escapeHtml(targetId)}" class="hero-highlight-count" data-hero-jump="#${escapeHtml(targetId)}">${items.length}</a>
+          </div>
+          <ul class="hero-highlight-list">
+            ${preview
+              .map(
+                (it) => `
+                  <li>
+                    <a href="#${escapeHtml(targetId)}" class="hero-highlight-link" data-hero-jump="#${escapeHtml(targetId)}">
+                      <span class="hero-highlight-title">${escapeHtml(formatter(it))}</span>
+                    </a>
+                  </li>
+                `
+              )
+              .join("")}
+            ${
+              extraCount > 0
+                ? `<li class="hero-highlight-more"><a href="#${escapeHtml(targetId)}" data-hero-jump="#${escapeHtml(targetId)}">+${extraCount} lainnya →</a></li>`
+                : ""
+            }
+          </ul>
+        </div>
+      `;
+    };
+
+    const expCard = buildGroupCard(
+      "sec-experience",
+      state.profile?.experience?.icon || "briefcase",
+      "Experience",
+      expItems,
+      (e) => (e.company ? `${e.role || "Posisi"} — ${e.company}` : e.role || "Pengalaman")
+    );
+
+    const projCard = buildGroupCard(
+      "sec-project",
+      state.profile?.project?.icon || "folder-git-2",
+      "Project",
+      projItems,
+      (p) => (p.year ? `${p.title || "Proyek"} (${p.year})` : p.title || "Proyek")
+    );
+
+    return `${expCard}${projCard}`;
+  }
+
   function renderProfileHero(state) {
     const bio = state.profile.bio.data || {};
     const visibleName = APP().formatDisplayNameForTarget("profileResume", state);
     const displayName = visibleName || bio.nickName || "Profile";
     const headline = bio.headline || "";
+    const summary = String(bio.summary || "").trim();
 
     const brandEl = document.getElementById("nav-brand");
     const avatarImg = document.getElementById("hero-avatar-img");
@@ -513,9 +715,8 @@
       headlineEl.style.display = headline ? "" : "none";
     }
     if (summaryEl) {
-      // Ringkasan naratif ditampilkan pada bagian Bio (#sec-bio) agar tidak terduplikasi di Hero
-      summaryEl.textContent = "";
-      summaryEl.style.display = "none";
+      summaryEl.textContent = summary;
+      summaryEl.style.display = summary ? "" : "none";
     }
 
     const heroMetaEl = document.getElementById("hero-meta-strip");
@@ -526,22 +727,29 @@
         (APP().isBiodataVisible("cityOfBirth", "profileResume", state) && bio.cityOfBirth) ||
         "";
       if (locationVal) {
-        metaParts.push(`<span class="hero-meta-item">${escapeHtml(locationVal)}</span>`);
+        metaParts.push(`<span class="hero-meta-item">${iconTag("map-pin", "ui-icon")}<span>${escapeHtml(locationVal)}</span></span>`);
       }
 
       const emailVal = APP().isBiodataVisible("email", "profileResume", state) ? bio.email : "";
       const safeMail = emailVal ? sanitizeUrl(`mailto:${emailVal}`) : "";
       if (safeMail) {
-        metaParts.push(`<a class="hero-meta-link" href="${escapeHtml(safeMail)}">${escapeHtml(emailVal)}</a>`);
+        metaParts.push(`<a class="hero-meta-link" href="${escapeHtml(safeMail)}">${iconTag("mail", "ui-icon")}<span>${escapeHtml(emailVal)}</span></a>`);
       }
 
-      const expCount = Array.isArray(state.profile?.experience?.items) ? state.profile.experience.items.length : 0;
-      const projCount = Array.isArray(state.profile?.project?.items) ? state.profile.project.items.length : 0;
-      if (expCount > 0) {
-        metaParts.push(`<span class="hero-meta-item">${expCount} Experience</span>`);
-      }
-      if (projCount > 0) {
-        metaParts.push(`<span class="hero-meta-item">${projCount} Projects</span>`);
+      const socialItems = Array.isArray(state.profile?.socialMedia?.items)
+        ? state.profile.socialMedia.items
+        : [];
+      const linkedinItem = socialItems.find((soc) => {
+        if (!soc || soc.enabled === false || soc.visible === false || soc.hidden === true) return false;
+        const plat = String(soc.platform || "").trim().toLowerCase();
+        return plat.includes("linkedin") && Boolean(sanitizeUrl(soc.url));
+      });
+      const safeLinkedinUrl = linkedinItem ? sanitizeUrl(linkedinItem.url) : "";
+
+      if (safeLinkedinUrl) {
+        metaParts.push(
+          `<a class="hero-meta-linkedin-btn" href="${escapeHtml(safeLinkedinUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Visit LinkedIn"><span class="hero-linkedin-icon" aria-hidden="true">${SOCIAL_PLATFORM_META.linkedin.svg}</span><span>Visit LinkedIn</span></a>`
+        );
       }
 
       if (metaParts.length) {
@@ -551,6 +759,14 @@
         heroMetaEl.innerHTML = "";
         heroMetaEl.hidden = true;
       }
+    }
+
+    const highlightsEl = document.getElementById("hero-highlights");
+    if (highlightsEl) {
+      const markup = renderHeroHighlightsMarkup(state);
+      highlightsEl.innerHTML = markup;
+      highlightsEl.hidden = !markup;
+      if (markup) refreshIcons(highlightsEl);
     }
 
     if (footerEl) {
@@ -622,13 +838,78 @@
     return BIODATA_FIELD_ICONS[key] || "info";
   }
 
+  const PROFILE_BIODATA_PAIRS = [
+    ["fullName", "gender"],
+    ["cityOfBirth", "dateOfBirth"],
+    ["nationality", "address"],
+    ["phone", "email"]
+  ];
+
+  const PROFILE_BIODATA_EXTRA_ORDER = [
+    "nickName",
+    "placeOfBirth",
+    "religion",
+    "maritalStatus",
+    "heightWeight"
+  ];
+
+  const PROFILE_BIODATA_EXCLUDED_KEYS = new Set([
+    "avatar",
+    "lastEducation",
+    "professionalTitle"
+  ]);
+
+  function orderProfileBiodataItems(items) {
+    const byKey = new Map();
+    items.forEach((item) => {
+      if (item && item.key) byKey.set(item.key, item);
+    });
+
+    const ordered = [];
+    const usedKeys = new Set();
+
+    PROFILE_BIODATA_PAIRS.forEach(([leftKey, rightKey]) => {
+      const leftItem = byKey.get(leftKey) || null;
+      const rightItem = byKey.get(rightKey) || null;
+      if (leftItem && rightItem) {
+        ordered.push({ item: leftItem, spanFull: false });
+        ordered.push({ item: rightItem, spanFull: false });
+        usedKeys.add(leftKey);
+        usedKeys.add(rightKey);
+      } else if (leftItem) {
+        ordered.push({ item: leftItem, spanFull: true });
+        usedKeys.add(leftKey);
+      } else if (rightItem) {
+        ordered.push({ item: rightItem, spanFull: true });
+        usedKeys.add(rightKey);
+      }
+    });
+
+    PROFILE_BIODATA_EXTRA_ORDER.forEach((key) => {
+      if (usedKeys.has(key)) return;
+      const item = byKey.get(key);
+      if (item) {
+        ordered.push({ item, spanFull: false });
+        usedKeys.add(key);
+      }
+    });
+
+    items.forEach((item) => {
+      if (!item || usedKeys.has(item.key)) return;
+      ordered.push({ item, spanFull: false });
+      usedKeys.add(item.key);
+    });
+
+    return ordered;
+  }
+
   function renderProfileBiodata(state) {
     const container = document.getElementById("profile-biodata");
     const sectionEl = document.getElementById("biodata-section");
     if (!container) return;
 
     const filtered = APP().getFilteredBiodata("profileResume", state).filter(
-      (item) => item.value !== "" && item.key !== "avatar"
+      (item) => item.value !== "" && !PROFILE_BIODATA_EXCLUDED_KEYS.has(item.key)
     );
 
     if (sectionEl) {
@@ -640,13 +921,15 @@
       return;
     }
 
-    container.innerHTML = filtered
-      .map((item) => {
+    const arranged = orderProfileBiodataItems(filtered);
+
+    container.innerHTML = arranged
+      .map(({ item, spanFull }) => {
         const isCopyable = item.key === "email" || item.key === "phone";
         const copyLabel = item.key === "email" ? "Email" : "Nomor telepon";
         const fieldIcon = getBiodataFieldIcon(item.key);
         return `
-          <div class="biodata-card ${isCopyable ? "has-copy-action" : ""}" data-bio-key="${escapeHtml(item.key)}">
+          <div class="biodata-card ${isCopyable ? "has-copy-action" : ""} ${spanFull ? "full-span" : ""}" data-bio-key="${escapeHtml(item.key)}">
             <span class="biodata-label-row">
               ${iconTag(fieldIcon, "biodata-icon")}
               <span class="biodata-label">${escapeHtml(item.label)}</span>
@@ -671,6 +954,37 @@
     return 0;
   }
 
+  function suggestSkillLevelFromPercent(pctVal) {
+    const num = Number(pctVal);
+    if (!Number.isFinite(num)) return "";
+    if (num <= 25) return "Beginner";
+    if (num <= 50) return "Intermediate";
+    if (num <= 75) return "Advanced";
+    return "Expert";
+  }
+
+  function parseOptionalPercent(raw) {
+    if (raw === "" || raw === null || raw === undefined) return null;
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return null;
+    return Math.max(0, Math.min(100, Math.round(num)));
+  }
+
+  const LANGUAGE_SUBSKILL_FIELDS = [
+    { key: "speaking", label: "Speaking / Conversation" },
+    { key: "listening", label: "Listening" },
+    { key: "reading", label: "Reading" },
+    { key: "writing", label: "Writing" }
+  ];
+
+  function getLanguageSubSkillsList(lng) {
+    if (!lng || typeof lng !== "object") return [];
+    return LANGUAGE_SUBSKILL_FIELDS.map((f) => {
+      const pct = parseOptionalPercent(lng[f.key]);
+      return pct === null ? null : { key: f.key, label: f.label, pct };
+    }).filter(Boolean);
+  }
+
   function getLanguageLevelStep(profText) {
     const val = String(profText || "").trim().toLowerCase();
     if (!val) return 0;
@@ -688,6 +1002,124 @@
       `<span class="meter-seg ${idx < filled ? "is-filled" : ""}"></span>`
     ).join("");
     return `<span class="level-meter" aria-hidden="true" title="${escapeHtml(labelText || "")}">${spans}</span>`;
+  }
+
+  function renderScaleMeter10(pctVal, labelText = "", compact = false) {
+    const score = parseOptionalPercent(pctVal);
+    if (score === null) return "";
+    const blocks = Array.from({ length: 10 }, (_, idx) => {
+      const fillPct = Math.max(0, Math.min(100, (score - idx * 10) * 10));
+      return `<span class="meter-block"><span class="meter-block-fill" style="width:${fillPct}%"></span></span>`;
+    }).join("");
+    return `<div class="meter-10 ${compact ? "is-compact" : ""}" role="progressbar" aria-label="${escapeHtml(labelText)} ${score}/100" aria-valuenow="${score}" aria-valuemin="0" aria-valuemax="100">${blocks}</div>`;
+  }
+
+  const SOCIAL_PLATFORM_META = {
+    linkedin: {
+      label: "LinkedIn",
+      color: "#0A66C2",
+      bg: "#EFF6FF",
+      border: "#BFDBFE",
+      svg: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/></svg>`
+    },
+    github: {
+      label: "GitHub",
+      color: "#181717",
+      bg: "#F1F5F9",
+      border: "#CBD5E1",
+      svg: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33s1.71.11 2.5.33c1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2z"/></svg>`
+    },
+    instagram: {
+      label: "Instagram",
+      color: "#E4405F",
+      bg: "#FFF1F2",
+      border: "#FECDD3",
+      svg: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M7.8 2h8.4C19.4 2 22 4.6 22 7.8v8.4a5.8 5.8 0 0 1-5.8 5.8H7.8C4.6 22 2 19.4 2 16.2V7.8A5.8 5.8 0 0 1 7.8 2m-.2 2A3.6 3.6 0 0 0 4 7.6v8.8C4 18.39 5.61 20 7.6 20h8.8a3.6 3.6 0 0 0 3.6-3.6V7.6C20 5.61 18.39 4 16.4 4H7.6m9.65 1.5a1.25 1.25 0 0 1 1.25 1.25A1.25 1.25 0 0 1 17.25 8 1.25 1.25 0 0 1 16 6.75a1.25 1.25 0 0 1 1.25-1.25M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg>`
+    },
+    pinterest: {
+      label: "Pinterest",
+      color: "#E60023",
+      bg: "#FEF2F2",
+      border: "#FECACA",
+      svg: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M9.04 21.54c.96.29 1.93.46 2.96.46a10 10 0 0 0 10-10A10 10 0 0 0 12 2 10 10 0 0 0 2 12c0 4.25 2.67 7.9 6.44 9.34-.09-.78-.18-2.07 0-2.96l1.15-4.94s-.29-.58-.29-1.5c0-1.38.86-2.41 1.84-2.41.86 0 1.26.63 1.26 1.44 0 .86-.57 2.09-.86 3.27-.17.98.52 1.84 1.52 1.84 1.78 0 3.16-1.9 3.16-4.58 0-2.4-1.72-4.04-4.19-4.04-2.82 0-4.48 2.1-4.48 4.31 0 .86.28 1.73.74 2.3.09.06.09.14.06.29l-.29 1.09c0 .17-.11.23-.28.11-1.28-.56-2.02-2.38-2.02-3.85 0-3.16 2.24-6.03 6.56-6.03 3.44 0 6.12 2.47 6.12 5.75 0 3.44-2.13 6.2-5.18 6.2-.97 0-1.92-.52-2.26-1.13l-.67 2.37c-.23.86-.86 2.01-1.29 2.7z"/></svg>`
+    },
+    youtube: {
+      label: "YouTube",
+      color: "#FF0000",
+      bg: "#FEF2F2",
+      border: "#FECACA",
+      svg: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>`
+    },
+    whatsapp: {
+      label: "WhatsApp",
+      color: "#25D366",
+      bg: "#ECFDF5",
+      border: "#A7F3D0",
+      svg: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m5.81 14.08c-.24.68-1.41 1.3-1.95 1.38-.52.08-1.18.11-1.91-.12-.44-.14-1-.33-1.72-.64-3.03-1.31-5.01-4.37-5.16-4.57-.15-.2-1.23-1.64-1.23-3.13 0-1.49.78-2.22 1.06-2.52.28-.3.61-.38.81-.38h.58c.19 0 .44-.07.69.53.24.6.83 2.02.9 2.17.07.15.12.33.02.53-.1.2-.15.33-.3.5-.15.18-.32.4-.45.53-.15.15-.31.32-.13.62.18.3.79 1.3 1.7 2.11 1.17 1.04 2.15 1.36 2.45 1.51.3.15.48.13.66-.08.18-.2.76-.88.96-1.18.2-.3.4-.25.68-.15.28.1 1.76.83 2.06.98.3.15.5.22.58.35.07.13.07.75-.17 1.43z"/></svg>`
+    },
+    tiktok: {
+      label: "TikTok",
+      color: "#EE1D52",
+      bg: "#FFF1F2",
+      border: "#FECDD3",
+      svg: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#25F4EE" d="M16.6 5.82s.51.5 0 0A4.28 4.28 0 0 1 15.54 3h-3.09v12.4a2.59 2.59 0 0 1-2.59 2.5c-1.42 0-2.6-1.16-2.6-2.6 0-1.72 1.66-3.01 3.37-2.48V9.66c-3.45-.46-6.47 2.22-6.47 5.64 0 3.33 2.76 5.7 5.69 5.7 3.14 0 5.69-2.55 5.69-5.7V9.01a7.35 7.35 0 0 0 4.3 1.38V7.3s-1.88.09-3.24-1.48z" transform="translate(-0.7,-0.4)"/><path fill="#111111" d="M16.6 5.82s.51.5 0 0A4.28 4.28 0 0 1 15.54 3h-3.09v12.4a2.59 2.59 0 0 1-2.59 2.5c-1.42 0-2.6-1.16-2.6-2.6 0-1.72 1.66-3.01 3.37-2.48V9.66c-3.45-.46-6.47 2.22-6.47 5.64 0 3.33 2.76 5.7 5.69 5.7 3.14 0 5.69-2.55 5.69-5.7V9.01a7.35 7.35 0 0 0 4.3 1.38V7.3s-1.88.09-3.24-1.48z"/></svg>`
+    },
+    facebook: {
+      label: "Facebook",
+      color: "#1877F2",
+      bg: "#EFF6FF",
+      border: "#BFDBFE",
+      svg: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M22.675 0H1.325C.593 0 0 .593 0 1.325v21.351C0 23.407.593 24 1.325 24H12.82v-9.294H9.692v-3.622h3.128V8.413c0-3.1 1.893-4.788 4.659-4.788 1.325 0 2.463.099 2.795.143v3.24l-1.918.001c-1.504 0-1.795.715-1.795 1.763v2.313h3.587l-.467 3.622h-3.12V24h6.116c.73 0 1.323-.593 1.323-1.325V1.325C24 .593 23.407 0 22.675 0z"/></svg>`
+    },
+    x: {
+      label: "X",
+      color: "#111111",
+      bg: "#F1F5F9",
+      border: "#CBD5E1",
+      svg: `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>`
+    },
+    website: {
+      label: "Website / Portfolio",
+      color: "#2563EB",
+      bg: "#EFF6FF",
+      border: "#BFDBFE",
+      svg: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`
+    }
+  };
+
+  function getSocialPlatformMeta(platformRaw) {
+    const clean = String(platformRaw || "").trim().toLowerCase();
+    if (!clean) return SOCIAL_PLATFORM_META.website;
+    if (clean.includes("linkedin")) return SOCIAL_PLATFORM_META.linkedin;
+    if (clean.includes("github")) return SOCIAL_PLATFORM_META.github;
+    if (clean.includes("instagram") || clean === "ig") return SOCIAL_PLATFORM_META.instagram;
+    if (clean.includes("pinterest")) return SOCIAL_PLATFORM_META.pinterest;
+    if (clean.includes("youtube") || clean === "yt") return SOCIAL_PLATFORM_META.youtube;
+    if (clean.includes("whatsapp") || clean === "wa") return SOCIAL_PLATFORM_META.whatsapp;
+    if (clean.includes("tiktok")) return SOCIAL_PLATFORM_META.tiktok;
+    if (clean.includes("facebook") || clean === "fb") return SOCIAL_PLATFORM_META.facebook;
+    if (clean === "x" || clean.includes("twitter")) return SOCIAL_PLATFORM_META.x;
+    if (clean.includes("web") || clean.includes("portfolio") || clean.includes("site") || clean.includes("blog")) {
+      return SOCIAL_PLATFORM_META.website;
+    }
+    return {
+      ...SOCIAL_PLATFORM_META.website,
+      label: String(platformRaw || "Social")
+    };
+  }
+
+  function renderSocialBrandBadge(platformRaw, sizeClass = "") {
+    const meta = getSocialPlatformMeta(platformRaw);
+    return `
+      <span
+        class="social-brand-badge ${escapeHtml(sizeClass)}"
+        style="color:${escapeHtml(meta.color)};background:${escapeHtml(meta.bg)};border-color:${escapeHtml(meta.border)};"
+        title="${escapeHtml(platformRaw || meta.label)}"
+        aria-hidden="true"
+      >
+        ${meta.svg}
+      </span>
+    `;
   }
 
   function renderItemPhotoButtonHtml(rawUrl, altTitle, variantClass = "") {
@@ -772,15 +1204,21 @@
     if (sectionKey === "skill") {
       return `<div class="skills-grid">${items
         .map((sk) => {
+          const pct = parseOptionalPercent(sk.percentage);
           const metaText = [sk.category, sk.level].filter(Boolean).join(" • ");
           const steps = getSkillLevelStep(sk.level);
+          const fallbackScore = steps ? steps * 25 : null;
+          const meterScore = pct !== null ? pct : fallbackScore;
           return `
-            <div class="skill-tag">
-              <div class="skill-main">
-                <span class="skill-name">${escapeHtml(sk.name || "")}</span>
-                ${metaText ? `<small class="skill-meta">${escapeHtml(metaText)}</small>` : ""}
+            <div class="skill-tag ${meterScore !== null ? "has-progress" : ""}">
+              <div class="skill-top-row">
+                <div class="skill-main">
+                  <span class="skill-name">${escapeHtml(sk.name || "")}</span>
+                  ${metaText ? `<small class="skill-meta">${escapeHtml(metaText)}</small>` : ""}
+                </div>
+                ${pct !== null ? `<span class="skill-pct-badge">${pct}/100</span>` : ""}
               </div>
-              ${steps ? renderMeterBars(steps, 4, sk.level) : ""}
+              ${meterScore !== null ? renderScaleMeter10(meterScore, sk.name || "Skill", false) : ""}
             </div>
           `;
         })
@@ -925,16 +1363,43 @@
         .map((lng) => {
           const testInfo = [lng.testName, lng.testScore].filter(Boolean).join(": ");
           const steps = getLanguageLevelStep(lng.proficiency);
+          const subSkills = getLanguageSubSkillsList(lng);
+          const metaRowHtml =
+            lng.proficiency || testInfo
+              ? `
+                <div class="lang-meta-row">
+                  ${lng.proficiency ? `<span class="lang-prof-badge">${escapeHtml(lng.proficiency)}</span>` : ""}
+                  ${testInfo ? `<span class="lang-test-pill">${escapeHtml(testInfo)}</span>` : ""}
+                </div>
+              `
+              : "";
+          const breakdownHtml = subSkills.length
+            ? `
+              <div class="lang-breakdown-grid">
+                ${subSkills
+                  .map(
+                    (sub) => `
+                      <div class="lang-sub-item">
+                        <div class="lang-sub-head">
+                          <span>${escapeHtml(sub.label)}</span>
+                          <strong>${sub.pct}/100</strong>
+                        </div>
+                        ${renderScaleMeter10(sub.pct, sub.label, true)}
+                      </div>
+                    `
+                  )
+                  .join("")}
+              </div>
+            `
+            : "";
           return `
             <div class="language-card">
               <div class="lang-top">
-                <strong>${escapeHtml(lng.language || "")}</strong>
-                <div class="lang-badges">
-                  ${steps ? renderMeterBars(steps, 5, lng.proficiency) : ""}
-                  ${lng.proficiency ? `<span class="badge-type">${escapeHtml(lng.proficiency)}</span>` : ""}
-                </div>
+                <strong class="lang-name">${escapeHtml(lng.language || "")}</strong>
+                ${steps ? renderMeterBars(steps, 5, lng.proficiency) : ""}
               </div>
-              ${testInfo ? `<p class="lang-test">${escapeHtml(testInfo)}</p>` : ""}
+              ${metaRowHtml}
+              ${breakdownHtml}
             </div>
           `;
         })
@@ -1032,12 +1497,16 @@
       return `<div class="social-grid">${items
         .map((soc) => {
           const safeUrl = sanitizeUrl(soc.url);
+          const brandBadge = renderSocialBrandBadge(soc.platform);
           if (safeUrl) {
             return `
               <a class="social-card is-interactive" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">
-                <div class="social-card-text">
-                  <span class="social-platform">${escapeHtml(soc.platform || "")}</span>
-                  <span class="social-handle">${escapeHtml(soc.username || "")}</span>
+                <div class="social-card-left">
+                  ${brandBadge}
+                  <div class="social-card-text">
+                    <span class="social-platform">${escapeHtml(soc.platform || "")}</span>
+                    <span class="social-handle">${escapeHtml(soc.username || "")}</span>
+                  </div>
                 </div>
                 ${iconTag("arrow-up-right", "ui-icon social-arrow")}
               </a>
@@ -1045,9 +1514,12 @@
           }
           return `
             <div class="social-card">
-              <div class="social-card-text">
-                <span class="social-platform">${escapeHtml(soc.platform || "")}</span>
-                <span class="social-handle">${escapeHtml(soc.username || "")}</span>
+              <div class="social-card-left">
+                ${brandBadge}
+                <div class="social-card-text">
+                  <span class="social-platform">${escapeHtml(soc.platform || "")}</span>
+                  <span class="social-handle">${escapeHtml(soc.username || "")}</span>
+                </div>
               </div>
             </div>
           `;
@@ -1059,9 +1531,7 @@
   }
 
   function isSectionVisibleOnProfile(sectionKey, state) {
-    if (sectionKey === "bio") {
-      return Boolean(String(state.profile?.bio?.data?.summary || "").trim());
-    }
+    if (sectionKey === "bio") return false;
     const items = Array.isArray(state.profile?.[sectionKey]?.items) ? state.profile[sectionKey].items : [];
     return items.length > 0;
   }
@@ -1075,21 +1545,18 @@
       return "";
     }
 
-    const allItems = sectionKey === "bio" ? [] : Array.isArray(sec.items) ? sec.items : [];
+    const allItems = Array.isArray(sec.items) ? sec.items : [];
     const iconName = sec.icon || meta.icon;
     const title = meta.title;
     const itemsPerPage = APP().getItemsPerPage(state);
 
-    const totalCount = sectionKey === "bio" ? 1 : allItems.length;
-    const visibleItems = sectionKey === "bio" ? [] : allItems.slice(0, itemsPerPage);
-    const hasMore = sectionKey !== "bio" && allItems.length > itemsPerPage;
+    const totalCount = allItems.length;
+    const visibleItems = allItems.slice(0, itemsPerPage);
+    const hasMore = allItems.length > itemsPerPage;
 
     const bodyHtml = renderSectionItemsMarkup(sectionKey, visibleItems, state);
 
-    const countBadge =
-      sectionKey !== "bio"
-        ? `<span class="section-count-badge">${totalCount}</span>`
-        : "";
+    const countBadge = `<span class="section-count-badge">${totalCount}</span>`;
 
     const loadMoreBtnHtml = hasMore
       ? `
@@ -1129,7 +1596,7 @@
     const container = document.getElementById("profile-sections-container");
     if (!container) return;
 
-    const visibleSections = SECTION_ORDER.filter((key) => isSectionVisibleOnProfile(key, state));
+    const visibleSections = PROFILE_SECTION_ORDER.filter((key) => isSectionVisibleOnProfile(key, state));
     const navLabel = `Profil (${visibleSections.length})`;
     const desktopNavLink = document.getElementById("nav-profile-sections-link");
     const mobileNavLink = document.getElementById("mobile-nav-profile-link");
@@ -1327,7 +1794,7 @@
       });
     }
 
-    SECTION_ORDER.forEach((key) => {
+    PROFILE_SECTION_ORDER.forEach((key) => {
       if (!isSectionVisibleOnProfile(key, state)) return;
       const meta = APP().SECTION_META[key];
       const sec = state.profile[key];
@@ -1621,6 +2088,16 @@
     if (mainContent && !mainContent.dataset.copyBound) {
       mainContent.dataset.copyBound = "1";
       mainContent.addEventListener("click", async (e) => {
+        const heroJump = e.target.closest("[data-hero-jump]");
+        if (heroJump) {
+          const targetSel = heroJump.getAttribute("data-hero-jump");
+          const targetEl = targetSel ? document.querySelector(targetSel) : null;
+          if (targetEl && typeof targetEl.scrollIntoView === "function") {
+            e.preventDefault();
+            targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+          return;
+        }
         const lightboxBtn = e.target.closest("[data-lightbox-src]");
         if (lightboxBtn) {
           e.preventDefault();
@@ -1735,29 +2212,696 @@
     return { ...(state.coverLetter || {}) };
   }
 
+  function getStudioModalId(modalType) {
+    if (modalType === "bookmark") return "studio-bookmark-modal";
+    if (modalType === "item") return "studio-item-modal";
+    return "studio-backup-modal";
+  }
+
+  function closeConfirmDialog(accepted = false) {
+    const modal = document.getElementById("studio-confirm-modal");
+    if (modal) modal.hidden = true;
+
+    const resolver = confirmResolveFn;
+    confirmResolveFn = null;
+
+    if (studioUiState.activeModal) {
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = confirmPrevOverflow || "";
+    }
+    confirmPrevOverflow = "";
+
+    const trigger = confirmTriggerEl;
+    confirmTriggerEl = null;
+    if (trigger && typeof trigger.focus === "function" && document.body.contains(trigger)) {
+      trigger.focus();
+    }
+
+    if (typeof resolver === "function") {
+      resolver(Boolean(accepted));
+    }
+  }
+
+  function openConfirmDialog({
+    title = "Konfirmasi Hapus",
+    message = "Apakah Anda yakin ingin melanjutkan tindakan ini?",
+    targetLabel = "",
+    confirmLabel = "Ya, Hapus",
+    cancelLabel = "Batal",
+    isDanger = true,
+    triggerEl = null
+  } = {}) {
+    const modal = document.getElementById("studio-confirm-modal");
+    if (!modal) {
+      return Promise.resolve(false);
+    }
+
+    if (typeof confirmResolveFn === "function") {
+      closeConfirmDialog(false);
+    }
+
+    const titleEl = document.getElementById("confirm-modal-title");
+    const msgEl = document.getElementById("confirm-modal-message");
+    const targetEl = document.getElementById("confirm-modal-target");
+    const cancelBtn = document.getElementById("btn-confirm-cancel");
+    const acceptBtn = document.getElementById("btn-confirm-accept");
+
+    if (titleEl) titleEl.textContent = String(title || "Konfirmasi");
+    if (msgEl) msgEl.textContent = String(message || "");
+    if (targetEl) {
+      const cleanTarget = String(targetLabel || "").trim();
+      targetEl.textContent = cleanTarget;
+      targetEl.hidden = !cleanTarget;
+    }
+    if (cancelBtn) cancelBtn.textContent = String(cancelLabel || "Batal");
+    if (acceptBtn) {
+      acceptBtn.textContent = String(confirmLabel || "Ya, Lanjutkan");
+      acceptBtn.classList.toggle("btn-danger-solid", Boolean(isDanger));
+      acceptBtn.classList.toggle("btn-primary", !isDanger);
+    }
+
+    confirmPrevOverflow = document.body.style.overflow || "";
+    confirmTriggerEl = triggerEl || document.activeElement;
+    modal.hidden = false;
+    document.body.style.overflow = "hidden";
+    refreshIcons(modal);
+
+    if (cancelBtn && typeof cancelBtn.focus === "function") {
+      cancelBtn.focus();
+    }
+
+    return new Promise((resolve) => {
+      confirmResolveFn = resolve;
+    });
+  }
+
+  function hideActiveStudioModalNow(restoreFocus = true) {
+    if (!studioUiState.activeModal) return;
+    const modalType = studioUiState.activeModal;
+    const modal = document.getElementById(getStudioModalId(modalType));
+    if (modal) modal.hidden = true;
+
+    if (modalType === "item") {
+      studioUiState.editingItemId = null;
+      studioUiState.baselines.item = null;
+      studioUiState.dirty.item = false;
+      const bodyEl = document.getElementById("studio-item-modal-body");
+      if (bodyEl) bodyEl.innerHTML = "";
+      updateDirtyIndicators();
+    }
+
+    studioUiState.activeModal = null;
+    document.body.style.overflow = "";
+
+    const trigger = studioUiState.modalTriggerEl;
+    studioUiState.modalTriggerEl = null;
+    if (restoreFocus && trigger && typeof trigger.focus === "function") {
+      trigger.focus();
+    }
+  }
+
+  function openStudioModal(modalType, triggerEl = null) {
+    const modalId = getStudioModalId(modalType);
+    const modal = document.getElementById(modalId);
+    if (!modal || !APP()) return;
+
+    toggleMenu(false);
+
+    if (studioUiState.activeModal && studioUiState.activeModal !== modalType) {
+      hideActiveStudioModalNow(false);
+    }
+
+    studioUiState.activeModal = modalType;
+    studioUiState.modalTriggerEl = triggerEl || document.activeElement;
+
+    const state = APP().getState();
+    if (modalType === "bookmark") {
+      setProcessStatus("bm-process-status", null);
+      renderStudioBookmarksList();
+    } else if (modalType === "backup") {
+      setProcessStatus("backup-process-status", null);
+      renderPrivacyHint(state);
+      refreshLiveShareLink(state);
+    }
+
+    modal.hidden = false;
+    document.body.style.overflow = "hidden";
+    refreshIcons(modal);
+
+    if (modalType === "item") {
+      const firstInput = modal.querySelector(
+        '#studio-item-modal-body input:not([type="hidden"]):not([type="file"]), #studio-item-modal-body select, #studio-item-modal-body textarea'
+      );
+      if (firstInput && typeof firstInput.focus === "function") {
+        firstInput.focus();
+      } else {
+        const closeBtn = modal.querySelector("[data-close-studio-modal]");
+        if (closeBtn) closeBtn.focus();
+      }
+      return;
+    }
+
+    const closeBtn = modal.querySelector("[data-close-studio-modal]");
+    if (closeBtn) closeBtn.focus();
+  }
+
+  async function closeStudioModal(restoreFocus = true, forceDiscard = false) {
+    if (!studioUiState.activeModal) return false;
+    const modalType = studioUiState.activeModal;
+
+    if (modalType === "item" && !forceDiscard) {
+      const ok = await confirmDiscardUnsavedChanges(["item"], "menutup jendela pop-up item");
+      if (!ok) {
+        return false;
+      }
+    }
+
+    hideActiveStudioModalNow(restoreFocus);
+    return true;
+  }
+
+  function openStudioItemModal(item = null, triggerEl = null) {
+    const state = APP() ? APP().getState() : null;
+    const bodyEl = document.getElementById("studio-item-modal-body");
+    const titleEl = document.getElementById("item-modal-title");
+    const subtitleEl = document.getElementById("item-modal-subtitle");
+    const iconSlot = document.getElementById("item-modal-icon-slot");
+    if (!state || !bodyEl) return;
+
+    const groupKey = studioUiState.activeGroup;
+    if (groupKey === "bio") return;
+    const sec = state.profile[groupKey] || {};
+    const meta = APP().SECTION_META[groupKey] || { title: groupKey, icon: "layers" };
+    const currentIcon = sec.icon || meta.icon;
+    const isEditing = Boolean(item && item.id);
+
+    studioUiState.editingItemId = isEditing ? item.id : null;
+    if (titleEl) {
+      titleEl.textContent = isEditing ? `Edit Item ${meta.title}` : `Tambah Item ${meta.title}`;
+    }
+    if (subtitleEl) {
+      subtitleEl.textContent = isEditing
+        ? `Perbarui rincian item pada kelompok ${meta.title}, lalu klik Simpan Perubahan Item.`
+        : `Isi rincian item baru untuk kelompok ${meta.title}, lalu klik simpan.`;
+    }
+    if (iconSlot) {
+      iconSlot.innerHTML = iconTag(currentIcon);
+    }
+
+    bodyEl.innerHTML = renderItemFormHtml(groupKey, item);
+    openStudioModal("item", triggerEl);
+    captureFormBaseline("item");
+    updateDirtyIndicators();
+  }
+
+  function refreshLiveShareLink(stateObj = null) {
+    const shareOutput = document.getElementById("share-link-output");
+    const shareMeta = document.getElementById("share-link-meta");
+    const openLinkBtn = document.getElementById("btn-open-share-link");
+    const copyBtn = document.getElementById("btn-copy-share-link");
+    if (!shareOutput || !APP()) return;
+
+    try {
+      const state = stateObj || APP().getState();
+      const modeSelect = document.getElementById("export-privacy-mode");
+      const stripBase64El = document.getElementById("share-strip-base64");
+      const publicOnly = modeSelect ? modeSelect.value === "public" : true;
+      const stripBase64Images = stripBase64El ? stripBase64El.checked : true;
+
+      const result = APP().generateShareLink(state, "index.html", {
+        publicOnly,
+        stripBase64Images,
+        useHash: true
+      });
+
+      shareOutput.value = result.url;
+      if (openLinkBtn) {
+        openLinkBtn.href = result.url;
+        openLinkBtn.classList.remove("is-disabled");
+      }
+      if (copyBtn) copyBtn.disabled = false;
+
+      if (shareMeta) {
+        const lenNote = `Panjang URL: ${result.length} karakter`;
+        const warnNote = result.isLong
+          ? ` • Peringatan: melebihi ${result.maxRecommendedLength} karakter, sebagian aplikasi pesan bisa memotong URL panjang (gunakan Export File .txt jika perlu).`
+          : " • Ukuran aman untuk dibagikan.";
+        shareMeta.textContent = lenNote + warnNote;
+      }
+    } catch (err) {
+      shareOutput.value = "";
+      shareOutput.placeholder = err.message || "Gagal menyiapkan Shareable Link.";
+      if (shareMeta) shareMeta.textContent = err.message || "";
+      if (openLinkBtn) openLinkBtn.removeAttribute("href");
+      if (copyBtn) copyBtn.disabled = true;
+    }
+  }
+
+  function hasAnyDirtyForm() {
+    return Boolean(
+      studioUiState.dirty.bio ||
+        studioUiState.dirty.item ||
+        studioUiState.dirty.coverLetter
+    );
+  }
+
+  function updateBioTitleLivePreview() {
+    const previewEl = document.getElementById("bio-fullname-title-preview");
+    const fullNameInput = document.querySelector('#studio-bio-form input[name="fullName"]');
+    const prefixInput = document.querySelector('#studio-bio-form input[name="titlePrefix"]');
+    const suffixInput = document.querySelector('#studio-bio-form input[name="titleSuffix"]');
+    if (!previewEl || !APP()) return;
+    const fullName = fullNameInput ? fullNameInput.value : "";
+    const titlePrefix = prefixInput ? prefixInput.value : "";
+    const titleSuffix = suffixInput ? suffixInput.value : "";
+    const formatted =
+      typeof APP().formatFullNameWithTitle === "function"
+        ? APP().formatFullNameWithTitle({
+            fullName: fullName || "Nama Lengkap",
+            titlePrefix,
+            titleSuffix
+          })
+        : fullName || "Nama Lengkap";
+    previewEl.textContent = formatted || "Nama Lengkap";
+  }
+
+  function collectFormDraftData(formEl) {
+    if (!formEl) return {};
+    const data = {};
+    Array.from(formEl.elements || []).forEach((el) => {
+      if (!el || !el.name) return;
+      if (el.type === "file") return;
+      if (el.type === "checkbox") {
+        data[el.name] = Boolean(el.checked);
+      } else if (el.type === "radio") {
+        if (el.checked) data[el.name] = el.value;
+      } else {
+        data[el.name] = el.value;
+      }
+    });
+    return data;
+  }
+
+  function getScopeFormElement(scope) {
+    if (scope === "bio") return document.getElementById("studio-bio-form");
+    if (scope === "item") {
+      return (
+        document.getElementById("studio-edit-item-form") ||
+        document.getElementById("studio-add-item-form")
+      );
+    }
+    if (scope === "coverLetter") return document.getElementById("cover-letter-form");
+    return null;
+  }
+
+  function collectFormSnapshotString(scope) {
+    const formEl = getScopeFormElement(scope);
+    if (!formEl) return null;
+    const data = collectFormDraftData(formEl);
+    if (scope === "item") {
+      const langToggle = document.getElementById("lang-subskills-toggle");
+      if (langToggle) {
+        data.__langSubSkillsEnabled = Boolean(langToggle.checked);
+      }
+    }
+    return JSON.stringify(data);
+  }
+
+  function captureFormBaseline(scope) {
+    if (!scope || !Object.prototype.hasOwnProperty.call(studioUiState.baselines, scope)) return;
+    studioUiState.baselines[scope] = collectFormSnapshotString(scope);
+    studioUiState.dirty[scope] = false;
+  }
+
+  function evaluateFormDirty(scope) {
+    if (!scope || !Object.prototype.hasOwnProperty.call(studioUiState.dirty, scope)) return false;
+    const currentSnap = collectFormSnapshotString(scope);
+    const baselineSnap = studioUiState.baselines[scope];
+    if (baselineSnap !== null && currentSnap !== null && currentSnap === baselineSnap) {
+      if (studioUiState.dirty[scope]) {
+        clearFormDirty(scope, true);
+      } else {
+        updateDirtyIndicators();
+      }
+      return false;
+    }
+    markFormDirty(scope);
+    return true;
+  }
+
+  function persistActiveDraftNow(preferredScope = null) {
+    if (!APP() || typeof APP().saveFormDraft !== "function") return;
+    const scope =
+      preferredScope ||
+      (studioUiState.dirty.bio
+        ? "bio"
+        : studioUiState.dirty.item
+          ? "item"
+          : studioUiState.dirty.coverLetter
+            ? "coverLetter"
+            : null);
+    if (!scope || !studioUiState.dirty[scope]) return;
+
+    if (scope === "bio") {
+      const formEl = document.getElementById("studio-bio-form");
+      if (!formEl) return;
+      const data = collectFormDraftData(formEl);
+      APP().saveFormDraft({
+        formType: "bio",
+        groupKey: "bio",
+        editingItemId: "",
+        label: "Biodata",
+        data
+      });
+      return;
+    }
+
+    if (scope === "item") {
+      const formEl =
+        document.getElementById("studio-edit-item-form") ||
+        document.getElementById("studio-add-item-form");
+      if (!formEl) return;
+      const groupKey = studioUiState.activeGroup;
+      const groupTitle = APP().SECTION_META[groupKey]?.title || groupKey;
+      const data = collectFormDraftData(formEl);
+      const langToggle = document.getElementById("lang-subskills-toggle");
+      if (langToggle) data.__langSubSkillsEnabled = Boolean(langToggle.checked);
+      APP().saveFormDraft({
+        formType: "item",
+        groupKey,
+        editingItemId: formEl.getAttribute("data-editing-id") || "",
+        label: formEl.id === "studio-edit-item-form" ? `Edit ${groupTitle}` : `Tambah ${groupTitle}`,
+        data
+      });
+      return;
+    }
+
+    if (scope === "coverLetter") {
+      const formEl = document.getElementById("cover-letter-form");
+      if (!formEl) return;
+      APP().saveFormDraft({
+        formType: "coverLetter",
+        groupKey: "coverLetter",
+        editingItemId: "",
+        label: "Cover Letter",
+        data: collectFormDraftData(formEl)
+      });
+    }
+  }
+
+  function updateDirtyIndicators() {
+    const anyDirty = hasAnyDirtyForm();
+    const saveBadge = document.getElementById("studio-save-state-badge");
+    if (saveBadge) {
+      saveBadge.classList.toggle("is-dirty", anyDirty);
+      saveBadge.classList.toggle("is-saved", !anyDirty);
+      if (anyDirty) {
+        saveBadge.innerHTML = `${iconTag("alert-circle", "ui-icon")}<span>Belum Disimpan</span>`;
+        saveBadge.title =
+          "Ada perubahan pada form yang belum diklik Simpan. Klik tombol Simpan di form agar masuk ke penyimpanan aktif browser.";
+      } else {
+        saveBadge.innerHTML = `${iconTag("check-circle-2", "ui-icon")}<span>Tersimpan di Browser</span>`;
+        saveBadge.title =
+          "Ruang kerja aktif tersimpan di browser ini. Gunakan Bookmark untuk versi terpisah atau Export .txt untuk cadangan file/GitHub.";
+      }
+      refreshIcons(saveBadge);
+    }
+
+    const bioPill = document.getElementById("studio-bio-dirty-pill");
+    if (bioPill) bioPill.hidden = !studioUiState.dirty.bio;
+
+    const itemPill = document.getElementById("studio-item-dirty-pill");
+    if (itemPill) itemPill.hidden = !studioUiState.dirty.item;
+
+    const clPill = document.getElementById("studio-cl-dirty-pill");
+    if (clPill) clPill.hidden = !studioUiState.dirty.coverLetter;
+
+    const bioSubmit = document.querySelector('#studio-bio-form button[type="submit"]');
+    if (bioSubmit) bioSubmit.classList.toggle("has-unsaved-changes", studioUiState.dirty.bio);
+
+    const itemSubmit = document.querySelector(
+      '#studio-add-item-form button[type="submit"], #studio-edit-item-form button[type="submit"]'
+    );
+    if (itemSubmit) itemSubmit.classList.toggle("has-unsaved-changes", studioUiState.dirty.item);
+
+    const clSubmit = document.querySelector('#cover-letter-form button[type="submit"]');
+    if (clSubmit) clSubmit.classList.toggle("has-unsaved-changes", studioUiState.dirty.coverLetter);
+  }
+
+  function markFormDirty(scope) {
+    if (!scope || !Object.prototype.hasOwnProperty.call(studioUiState.dirty, scope)) return;
+    studioUiState.dirty[scope] = true;
+    studioUiState.draftBannerDismissedSession = true;
+    const recoveryBanner = document.getElementById("studio-draft-recovery-banner");
+    if (recoveryBanner) recoveryBanner.hidden = true;
+    updateDirtyIndicators();
+
+    if (draftDebounceTimer) clearTimeout(draftDebounceTimer);
+    draftDebounceTimer = setTimeout(() => {
+      persistActiveDraftNow(scope);
+    }, 850);
+  }
+
+  function clearFormDirty(scope = null, clearStoredDraft = true) {
+    if (scope === null) {
+      studioUiState.dirty.bio = false;
+      studioUiState.dirty.item = false;
+      studioUiState.dirty.coverLetter = false;
+    } else if (Object.prototype.hasOwnProperty.call(studioUiState.dirty, scope)) {
+      studioUiState.dirty[scope] = false;
+    }
+
+    if (draftDebounceTimer) {
+      clearTimeout(draftDebounceTimer);
+      draftDebounceTimer = null;
+    }
+
+    if (clearStoredDraft && APP() && typeof APP().clearFormDraft === "function") {
+      if (scope === null || !hasAnyDirtyForm()) {
+        APP().clearFormDraft();
+        studioUiState.draftBannerDismissedSession = false;
+      }
+    }
+
+    updateDirtyIndicators();
+    renderDraftRecoveryBanner();
+  }
+
+  async function confirmDiscardUnsavedChanges(scopes = ["bio", "item"], actionDesc = "berpindah kelompok") {
+    const scopeList = Array.isArray(scopes) ? scopes : [scopes];
+    const hasDirty = scopeList.some((s) => Boolean(studioUiState.dirty[s]));
+    if (!hasDirty) return true;
+
+    const ok = await openConfirmDialog({
+      title: "Perubahan Belum Disimpan",
+      message: `Perubahan pada form saat ini belum diklik Simpan dan akan hilang jika Anda ${actionDesc}. Lanjutkan tanpa menyimpan?`,
+      confirmLabel: "Ya, Lanjutkan",
+      cancelLabel: "Kembali ke Form",
+      isDanger: true
+    });
+    if (!ok) return false;
+    scopeList.forEach((s) => clearFormDirty(s, true));
+    return true;
+  }
+
+  function renderDraftRecoveryBanner() {
+    const banner = document.getElementById("studio-draft-recovery-banner");
+    const textEl = document.getElementById("studio-draft-recovery-text");
+    if (!banner || !textEl || !APP() || typeof APP().getFormDraft !== "function") return;
+
+    const draft = APP().getFormDraft();
+    if (!draft || hasAnyDirtyForm() || studioUiState.draftBannerDismissedSession) {
+      banner.hidden = true;
+      return;
+    }
+
+    const timeNote = draft.savedAt ? ` (${formatTimestamp(draft.savedAt)})` : "";
+    textEl.innerHTML = `Ditemukan draf <strong>${escapeHtml(draft.label || "perubahan")}</strong> yang belum sempat diklik Simpan${escapeHtml(timeNote)}. Pulihkan ke form agar ketikan Anda tidak hilang?`;
+    banner.hidden = false;
+    refreshIcons(banner);
+  }
+
+  function applyFormDataObject(formEl, dataObj) {
+    if (!formEl || !dataObj || typeof dataObj !== "object") return;
+    Array.from(formEl.elements || []).forEach((el) => {
+      if (!el || !el.name || !Object.prototype.hasOwnProperty.call(dataObj, el.name)) return;
+      if (el.type === "file") return;
+      if (el.type === "checkbox") {
+        el.checked = Boolean(dataObj[el.name]);
+      } else if (el.type === "radio") {
+        el.checked = String(el.value) === String(dataObj[el.name]);
+      } else {
+        el.value = dataObj[el.name] !== undefined && dataObj[el.name] !== null ? String(dataObj[el.name]) : "";
+      }
+    });
+  }
+
+  function applyRecoveredDraft() {
+    if (!APP() || typeof APP().getFormDraft !== "function") return;
+    const draft = APP().getFormDraft();
+    if (!draft) {
+      renderDraftRecoveryBanner();
+      return;
+    }
+
+    studioUiState.draftBannerDismissedSession = true;
+    const state = APP().getState();
+
+    if (draft.formType === "coverLetter") {
+      setActiveStudioTab("cover-letter");
+      const clForm = document.getElementById("cover-letter-form");
+      if (clForm) {
+        applyFormDataObject(clForm, draft.data);
+        syncCoverLetterDraftFromForm();
+        renderCoverLetterFormAndPreview(state, true);
+        markFormDirty("coverLetter");
+      }
+    } else if (draft.formType === "bio") {
+      setActiveStudioTab("edit");
+      studioUiState.activeGroup = "bio";
+      studioUiState.editingItemId = null;
+      studioUiState.forceEditorRender = true;
+      renderStudioGroupTabs(state);
+      renderStudioGroupEditor(state);
+
+      const bioForm = document.getElementById("studio-bio-form");
+      if (bioForm) {
+        applyFormDataObject(bioForm, draft.data);
+        updateBioTitleLivePreview();
+        const avThumb = document.getElementById("bio-avatar-thumb");
+        const safeAv = sanitizeUrl(draft.data.avatar);
+        if (avThumb) {
+          if (safeAv) {
+            avThumb.src = safeAv;
+            avThumb.hidden = false;
+          } else {
+            avThumb.removeAttribute("src");
+            avThumb.hidden = true;
+          }
+        }
+        const sigThumb = document.getElementById("bio-signature-thumb");
+        const safeSig = sanitizeUrl(draft.data.signature);
+        if (sigThumb) {
+          if (safeSig) {
+            sigThumb.src = safeSig;
+            sigThumb.hidden = false;
+          } else {
+            sigThumb.removeAttribute("src");
+            sigThumb.hidden = true;
+          }
+        }
+        markFormDirty("bio");
+      }
+    } else {
+      const targetGroup = SECTION_ORDER.includes(draft.groupKey) ? draft.groupKey : "experience";
+      setActiveStudioTab("edit");
+      studioUiState.activeGroup = targetGroup;
+      const items = Array.isArray(state.profile?.[targetGroup]?.items) ? state.profile[targetGroup].items : [];
+      const editingTarget = draft.editingItemId
+        ? items.find((it) => String(it.id) === String(draft.editingItemId)) || null
+        : null;
+      studioUiState.forceEditorRender = true;
+      renderStudioGroupTabs(state);
+      renderStudioGroupEditor(state);
+      openStudioItemModal(editingTarget);
+
+      const itemForm =
+        document.getElementById("studio-edit-item-form") ||
+        document.getElementById("studio-add-item-form");
+      if (itemForm) {
+        applyFormDataObject(itemForm, draft.data);
+        const mediaThumb = itemForm.querySelector(".media-thumb-item");
+        const safeImg = sanitizeUrl(draft.data.image);
+        if (mediaThumb) {
+          if (safeImg) {
+            mediaThumb.src = safeImg;
+            mediaThumb.hidden = false;
+          } else {
+            mediaThumb.removeAttribute("src");
+            mediaThumb.hidden = true;
+          }
+        }
+        const eduTypeSel = document.getElementById("edu-type-select");
+        if (eduTypeSel) {
+          const isInformal = eduTypeSel.value === "informal";
+          document.querySelectorAll("[data-formal-only]").forEach((el) => {
+            el.style.display = isInformal ? "none" : "";
+          });
+        }
+        const skillRange = itemForm.querySelector("[data-skill-range]");
+        const skillNum = itemForm.querySelector('input[name="percentage"]');
+        if (skillRange && skillNum) {
+          const pct = parseOptionalPercent(skillNum.value);
+          skillRange.value = pct !== null ? String(pct) : "0";
+        }
+        const langToggle = document.getElementById("lang-subskills-toggle");
+        const langBox = document.getElementById("lang-subskills-box");
+        if (langToggle && langBox) {
+          const hasSub =
+            Boolean(draft.data.__langSubSkillsEnabled) ||
+            LANGUAGE_SUBSKILL_FIELDS.some((f) => parseOptionalPercent(draft.data[f.key]) !== null);
+          langToggle.checked = hasSub;
+          langBox.hidden = !hasSub;
+          LANGUAGE_SUBSKILL_FIELDS.forEach((f) => {
+            const rng = itemForm.querySelector(`[data-lang-range="${f.key}"]`);
+            const num = itemForm.querySelector(`input[name="${f.key}"]`);
+            if (rng && num) {
+              const p = parseOptionalPercent(num.value);
+              rng.value = p !== null ? String(p) : "0";
+            }
+          });
+        }
+        const socialPreview = document.getElementById("social-modal-brand-preview");
+        const platSel = itemForm.querySelector('select[name="platform"]');
+        if (socialPreview && platSel) {
+          socialPreview.innerHTML = renderSocialBrandBadge(platSel.value);
+        }
+        markFormDirty("item");
+      }
+    }
+
+    setStudioFeedback(`Draf ${draft.label} dipulihkan ke form. Klik tombol Simpan untuk menyimpan permanen.`);
+    showToast("Draf dipulihkan ke form. Jangan lupa klik tombol Simpan.");
+  }
+
   function renderStudioStatusBar(state) {
     const badge = document.getElementById("studio-source-badge");
     const undoBtn = document.getElementById("btn-undo-autobackup");
     const metricsEl = document.getElementById("studio-summary-metrics");
+    const syncBmBtn = document.getElementById("btn-sync-active-bookmark");
+    const syncBmLabel = document.getElementById("btn-sync-bookmark-label");
     if (!badge || !APP()) return;
 
-    const src = APP().getSourceType ? APP().getSourceType() : "localStorage";
-    const mapLabel = {
-      url: "Tautan Berbagi (URL)",
-      localStorage: "Penyimpanan Lokal (Browser)",
-      "profile.txt": "Server (./profile.txt)",
-      bookmark: "Snapshot Bookmark Lokal",
-      default: "Default Bawaan"
-    };
-    badge.textContent = `Sumber: ${mapLabel[src] || src}`;
+    const srcInfo =
+      typeof APP().getSourceDescription === "function"
+        ? APP().getSourceDescription(state)
+        : { label: APP().getSourceType(), originKind: "default", detail: "" };
+
+    badge.textContent = `Sumber: ${srcInfo.label}`;
+    badge.title = srcInfo.detail || "";
+    badge.setAttribute("data-origin-kind", srcInfo.originKind || "default");
+
+    if (syncBmBtn && typeof APP().getActiveEditableBookmark === "function") {
+      const editableBm = APP().getActiveEditableBookmark(state);
+      if (editableBm) {
+        syncBmBtn.hidden = false;
+        syncBmBtn.setAttribute("data-sync-bm-id", editableBm.id);
+        if (syncBmLabel) {
+          syncBmLabel.textContent = `Perbarui Bookmark: ${editableBm.label}`;
+        }
+      } else {
+        syncBmBtn.hidden = true;
+        syncBmBtn.removeAttribute("data-sync-bm-id");
+      }
+    }
 
     if (metricsEl) {
-      const totalItems = SECTION_ORDER.reduce((sum, key) => {
-        if (key === "bio") return sum;
+      const totalItems = PROFILE_SECTION_ORDER.reduce((sum, key) => {
         const arr = state?.profile?.[key]?.items;
         return sum + (Array.isArray(arr) ? arr.length : 0);
       }, 0);
-      metricsEl.textContent = `${SECTION_ORDER.length} Kelompok • ${totalItems} Item`;
+      metricsEl.textContent = `Biodata + ${PROFILE_SECTION_ORDER.length} Bagian • ${totalItems} Item`;
     }
 
     if (undoBtn && typeof APP().getAutoBackup === "function") {
@@ -1771,6 +2915,9 @@
         statusEl.textContent = `Diperbarui: ${formatTimestamp(state.meta.updatedAt)}`;
       }
     }
+
+    updateDirtyIndicators();
+    renderDraftRecoveryBanner();
   }
 
   function renderThemeLivePreview(theme) {
@@ -1802,15 +2949,80 @@
       .join("");
   }
 
+  function syncThemeInputsFromThemeObj(theme) {
+    const colorModeSelect = document.getElementById("studio-theme-color-mode");
+    if (colorModeSelect) {
+      colorModeSelect.value = theme.colorMode;
+    }
+    const surfaceSelect = document.getElementById("studio-theme-surface-tone");
+    if (surfaceSelect) {
+      surfaceSelect.value = theme.surfaceTone;
+    }
+
+    const slotMap = [
+      ["studio-theme-slot-1", "studio-theme-hex-input-1", theme.accentColor],
+      ["studio-theme-slot-2", "studio-theme-hex-input-2", theme.secondaryColor],
+      ["studio-theme-slot-3", "studio-theme-hex-input-3", theme.tertiaryColor],
+      ["studio-theme-slot-4", "studio-theme-hex-input-4", theme.quaternaryColor]
+    ];
+    slotMap.forEach(([colorId, hexInputId, val]) => {
+      const inp = document.getElementById(colorId);
+      if (inp && document.activeElement !== inp) {
+        inp.value = val;
+      }
+      const hexInp = document.getElementById(hexInputId);
+      if (hexInp && document.activeElement !== hexInp) {
+        hexInp.value = val;
+      }
+    });
+
+    document.querySelectorAll("[data-multi-color-slot]").forEach((el) => {
+      el.classList.toggle("is-dimmed", theme.colorMode === "single");
+    });
+    renderThemeLivePreview(theme);
+  }
+
+  function normalizeEditableHexColor(rawVal) {
+    const raw = String(rawVal || "").trim().toLowerCase();
+    const prefixed = raw.startsWith("#") ? raw : `#${raw}`;
+    if (/^#[0-9a-f]{6}$/i.test(prefixed)) return prefixed;
+    if (/^#[0-9a-f]{3}$/i.test(prefixed)) {
+      return `#${prefixed[1]}${prefixed[1]}${prefixed[2]}${prefixed[2]}${prefixed[3]}${prefixed[3]}`;
+    }
+    return null;
+  }
+
   function renderStudioSettingsTable(state) {
     const perPageInput = document.getElementById("studio-items-per-page");
     if (perPageInput && document.activeElement !== perPageInput) {
       perPageInput.value = APP().getItemsPerPage(state);
     }
 
-    const langSelect = document.getElementById("studio-document-lang");
-    if (langSelect && document.activeElement !== langSelect) {
-      langSelect.value = state?.settings?.documentLang === "en" ? "en" : "id";
+    const legacyLang = state?.settings?.documentLang === "en" ? "en" : "id";
+    const resumeLang =
+      state?.settings?.resumeLang === "en" || state?.settings?.resumeLang === "id"
+        ? state.settings.resumeLang
+        : legacyLang;
+    const coverLetterLang =
+      state?.settings?.coverLetterLang === "en" || state?.settings?.coverLetterLang === "id"
+        ? state.settings.coverLetterLang
+        : legacyLang;
+
+    if (APP().getSourceType() !== "url") {
+      studioUiState.resumeLang = resumeLang;
+      studioUiState.coverLetterLang = coverLetterLang;
+    }
+
+    const resumeLangSelect = document.getElementById("resume-lang-select");
+    if (resumeLangSelect && document.activeElement !== resumeLangSelect) {
+      resumeLangSelect.value =
+        APP().getSourceType() === "url" ? studioUiState.resumeLang || resumeLang : resumeLang;
+    }
+
+    const clLangSelect = document.getElementById("cover-letter-lang-select");
+    if (clLangSelect && document.activeElement !== clLangSelect) {
+      clLangSelect.value =
+        APP().getSourceType() === "url" ? studioUiState.coverLetterLang || coverLetterLang : coverLetterLang;
     }
 
     const resumeTmpl = state?.settings?.resumeTemplate || studioUiState.resumeTemplate || "clean-modern";
@@ -1827,12 +3039,61 @@
       clSelect.value = clTmpl;
     }
 
-    const noindexChk = document.getElementById("studio-noindex-toggle");
-    if (noindexChk && document.activeElement !== noindexChk) {
-      noindexChk.checked = Boolean(state?.settings?.noindex);
-    }
+    // 1. Kartu Privasi Mesin Pencari (Edit & Save Mode)
+    const isEditingPrivacy = Boolean(studioUiState.privacyEditMode);
+    const activeNoindex = isEditingPrivacy
+      ? Boolean(studioUiState.privacyDraft)
+      : Boolean(state?.settings?.noindex);
 
-    const theme = APP().normalizeTheme(state?.settings?.theme);
+    const privacyCard = document.getElementById("studio-privacy-card");
+    if (privacyCard) {
+      privacyCard.classList.toggle("is-locked", !isEditingPrivacy);
+      privacyCard.classList.toggle("is-editing", isEditingPrivacy);
+    }
+    const noindexChk = document.getElementById("studio-noindex-toggle");
+    if (noindexChk) {
+      if (document.activeElement !== noindexChk) {
+        noindexChk.checked = activeNoindex;
+      }
+      noindexChk.disabled = !isEditingPrivacy;
+    }
+    const privacyStatusPill = document.getElementById("studio-privacy-status-pill");
+    if (privacyStatusPill) {
+      privacyStatusPill.textContent = activeNoindex ? "Disembunyikan (noindex)" : "Terindex Publik";
+      privacyStatusPill.classList.toggle("is-private", activeNoindex);
+      privacyStatusPill.classList.toggle("is-public", !activeNoindex);
+    }
+    const btnEditPrivacy = document.getElementById("btn-edit-privacy");
+    const btnSavePrivacy = document.getElementById("btn-save-privacy");
+    const btnCancelPrivacy = document.getElementById("btn-cancel-privacy");
+    const privacyDirtyPill = document.getElementById("studio-privacy-dirty-pill");
+    if (btnEditPrivacy) btnEditPrivacy.hidden = isEditingPrivacy;
+    if (btnSavePrivacy) btnSavePrivacy.hidden = !isEditingPrivacy;
+    if (btnCancelPrivacy) btnCancelPrivacy.hidden = !isEditingPrivacy;
+    if (privacyDirtyPill) privacyDirtyPill.hidden = !isEditingPrivacy;
+
+    // 2. Kartu Tema, Palet 4 Warna & Nuansa (Edit & Save Mode)
+    const isEditingTheme = Boolean(studioUiState.themeEditMode);
+    const theme = APP().normalizeTheme(
+      isEditingTheme && studioUiState.themeDraft ? studioUiState.themeDraft : state?.settings?.theme
+    );
+
+    const themeCard = document.getElementById("studio-theme-card");
+    if (themeCard) {
+      themeCard.classList.toggle("is-locked", !isEditingTheme);
+      themeCard.classList.toggle("is-editing", isEditingTheme);
+    }
+    const btnEditTheme = document.getElementById("btn-edit-theme");
+    const btnSaveTheme = document.getElementById("btn-save-theme");
+    const btnCancelTheme = document.getElementById("btn-cancel-theme");
+    const btnResetTheme = document.getElementById("btn-reset-theme");
+    const themeDirtyPill = document.getElementById("studio-theme-dirty-pill");
+    if (btnEditTheme) btnEditTheme.hidden = isEditingTheme;
+    if (btnSaveTheme) btnSaveTheme.hidden = !isEditingTheme;
+    if (btnCancelTheme) btnCancelTheme.hidden = !isEditingTheme;
+    if (btnResetTheme) btnResetTheme.hidden = !isEditingTheme;
+    if (themeDirtyPill) themeDirtyPill.hidden = !isEditingTheme;
+
     const palettesContainer = document.getElementById("studio-theme-palettes");
     if (palettesContainer) {
       const palettes = APP().THEME_PALETTE_PRESETS || [];
@@ -1849,6 +3110,7 @@
               class="theme-palette-btn ${isActive ? "is-active" : ""}"
               data-theme-palette="${escapeHtml(preset.key)}"
               title="${escapeHtml(preset.label)}"
+              ${isEditingTheme ? "" : "disabled"}
             >
               <span class="theme-palette-dots" aria-hidden="true">
                 ${dots.map((hex) => `<span class="theme-palette-dot" style="background:${escapeHtml(hex)};"></span>`).join("")}
@@ -1861,41 +3123,37 @@
     }
 
     const colorModeSelect = document.getElementById("studio-theme-color-mode");
-    if (colorModeSelect && document.activeElement !== colorModeSelect) {
-      colorModeSelect.value = theme.colorMode;
-    }
-
-    const slotMap = [
-      ["studio-theme-slot-1", "studio-theme-hex-1", theme.accentColor],
-      ["studio-theme-slot-2", "studio-theme-hex-2", theme.secondaryColor],
-      ["studio-theme-slot-3", "studio-theme-hex-3", theme.tertiaryColor],
-      ["studio-theme-slot-4", "studio-theme-hex-4", theme.quaternaryColor]
-    ];
-    slotMap.forEach(([inputId, hexId, val]) => {
-      const inp = document.getElementById(inputId);
-      if (inp && document.activeElement !== inp) {
-        inp.value = val;
-      }
-      const hexEl = document.getElementById(hexId);
-      if (hexEl) {
-        hexEl.textContent = val;
-      }
-    });
-
-    document.querySelectorAll("[data-multi-color-slot]").forEach((el) => {
-      el.classList.toggle("is-dimmed", theme.colorMode === "single");
-    });
-    renderThemeLivePreview(theme);
-
+    if (colorModeSelect) colorModeSelect.disabled = !isEditingTheme;
     const surfaceSelect = document.getElementById("studio-theme-surface-tone");
-    if (surfaceSelect && document.activeElement !== surfaceSelect) {
-      surfaceSelect.value = theme.surfaceTone;
+    if (surfaceSelect) surfaceSelect.disabled = !isEditingTheme;
+    document.querySelectorAll("[data-theme-slot], [data-theme-hex-slot]").forEach((el) => {
+      el.disabled = !isEditingTheme;
+    });
+    syncThemeInputsFromThemeObj(theme);
+
+    // 3. Kartu Tabel Visibilitas Kolom Biodata (Edit & Save Mode)
+    const isEditingVis = Boolean(studioUiState.visibilityEditMode);
+    const visCard = document.getElementById("studio-visibility-card");
+    if (visCard) {
+      visCard.classList.toggle("is-locked", !isEditingVis);
+      visCard.classList.toggle("is-editing", isEditingVis);
     }
+    const btnEditVis = document.getElementById("btn-edit-visibility");
+    const btnSaveVis = document.getElementById("btn-save-visibility");
+    const btnCancelVis = document.getElementById("btn-cancel-visibility");
+    const visDirtyPill = document.getElementById("studio-visibility-dirty-pill");
+    if (btnEditVis) btnEditVis.hidden = isEditingVis;
+    if (btnSaveVis) btnSaveVis.hidden = !isEditingVis;
+    if (btnCancelVis) btnCancelVis.hidden = !isEditingVis;
+    if (visDirtyPill) visDirtyPill.hidden = !isEditingVis;
 
     const tbody = document.getElementById("settings-biodata-tbody");
     if (!tbody || (document.activeElement && tbody.contains(document.activeElement))) return;
 
-    const rows = state.settings?.biodataVisibility || [];
+    const rows =
+      isEditingVis && Array.isArray(studioUiState.visibilityDraft)
+        ? studioUiState.visibilityDraft
+        : state.settings?.biodataVisibility || [];
     tbody.innerHTML = rows
       .map(
         (row) => `
@@ -1907,6 +3165,7 @@
                 data-vis-key="${escapeHtml(row.key)}"
                 data-vis-target="profileResume"
                 ${row.profileResume ? "checked" : ""}
+                ${isEditingVis ? "" : "disabled"}
               />
             </td>
             <td class="col-center">
@@ -1915,6 +3174,7 @@
                 data-vis-key="${escapeHtml(row.key)}"
                 data-vis-target="coverLetter"
                 ${row.coverLetter ? "checked" : ""}
+                ${isEditingVis ? "" : "disabled"}
               />
             </td>
           </tr>
@@ -1924,64 +3184,181 @@
   }
 
   function getGroupItemCountLabel(sectionKey, state) {
-    if (sectionKey === "bio") return "Bio";
+    if (sectionKey === "bio") return "Utama";
     const count = Array.isArray(state.profile?.[sectionKey]?.items)
       ? state.profile[sectionKey].items.length
       : 0;
     return `${count}`;
   }
 
-  function renderStudioGroupTabs(state) {
-    const tabsContainer = document.getElementById("studio-group-tabs");
-    const mobileSelect = document.getElementById("studio-mobile-group-select");
-    const bannerEl = document.getElementById("studio-active-group-banner");
+  const STUDIO_TAB_META = {
+    edit: { label: "Kelola Data Profil", icon: "layers" },
+    settings: { label: "Visibilitas, Privasi & Tema", icon: "sliders-horizontal" },
+    resume: { label: "Resume", icon: "file-text" },
+    "cover-letter": { label: "Cover Letter", icon: "mail-check" }
+  };
 
-    if (tabsContainer) {
-      tabsContainer.innerHTML = SECTION_ORDER.map((key) => {
+  const STUDIO_SETTINGS_SECTIONS = [
+    { key: "items", targetId: "settings-sec-items", label: "Jumlah Item", icon: "list-ordered" },
+    { key: "theme", targetId: "studio-theme-card", label: "Tema & Palet Warna", icon: "palette" },
+    { key: "privacy", targetId: "studio-privacy-card", label: "Privasi Mesin Pencari", icon: "shield-check" },
+    { key: "visibility", targetId: "studio-visibility-card", label: "Visibilitas Kolom Biodata", icon: "eye" }
+  ];
+
+  function closeFloatingStudioPopovers(exceptPanelId = null) {
+    ["studio-floating-groups", "studio-floating-tabs"].forEach((id) => {
+      if (id === exceptPanelId) return;
+      const aside = document.getElementById(id);
+      if (!aside) return;
+      aside.classList.remove("is-open");
+      const toggle = aside.querySelector(".toc-mobile-btn");
+      if (toggle) toggle.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  function renderStudioFloatingTabs() {
+    const floatingTabs = document.getElementById("studio-floating-tabs");
+    if (!floatingTabs) return;
+
+    const meta = STUDIO_TAB_META[studioUiState.activeTab] || STUDIO_TAB_META.edit;
+    const toggleBtn = document.getElementById("studio-floating-tabs-toggle");
+
+    if (toggleBtn) {
+      toggleBtn.innerHTML = `${iconTag(meta.icon, "ui-icon")}<span id="studio-floating-tab-label">${escapeHtml(meta.label)}</span>`;
+      refreshIcons(toggleBtn);
+    }
+
+    floatingTabs.querySelectorAll("[data-studio-tab]").forEach((btn) => {
+      const isMatch = btn.getAttribute("data-studio-tab") === studioUiState.activeTab;
+      btn.classList.toggle("is-active", isMatch);
+      btn.setAttribute("aria-selected", String(isMatch));
+    });
+  }
+
+  function syncSettingsNavHighlight(activeKey) {
+    const secMeta =
+      STUDIO_SETTINGS_SECTIONS.find((s) => s.key === activeKey) || STUDIO_SETTINGS_SECTIONS[0];
+    studioUiState.activeSettingsSection = secMeta.key;
+
+    if (studioUiState.activeTab !== "settings") return;
+
+    const toggleBtn = document.getElementById("studio-floating-groups-toggle");
+    if (toggleBtn) {
+      toggleBtn.innerHTML = `${iconTag(secMeta.icon, "ui-icon")}<span id="studio-floating-group-label">${escapeHtml(secMeta.label)}</span>`;
+      refreshIcons(toggleBtn);
+    }
+
+    const floatingList = document.getElementById("studio-floating-groups-list");
+    if (floatingList) {
+      floatingList.querySelectorAll("[data-settings-section]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.getAttribute("data-settings-section") === secMeta.key);
+      });
+    }
+  }
+
+  function renderStudioLeftFloatingPanel(state) {
+    const floatingGroups = document.getElementById("studio-floating-groups");
+    const floatingList = document.getElementById("studio-floating-groups-list");
+    const toggleBtn = document.getElementById("studio-floating-groups-toggle");
+    const tab = studioUiState.activeTab;
+
+    if (!floatingGroups || !floatingList) return;
+
+    if (tab === "edit") {
+      floatingGroups.hidden = false;
+      floatingGroups.setAttribute("aria-label", "Pilih Kelompok Profil");
+
+      const activeMeta = APP().SECTION_META[studioUiState.activeGroup];
+      const activeIcon = state?.profile?.[studioUiState.activeGroup]?.icon || activeMeta?.icon || "list";
+      const activeTitle = activeMeta?.title || studioUiState.activeGroup;
+
+      if (toggleBtn) {
+        toggleBtn.setAttribute("title", "Pilih Kelompok Profil");
+        toggleBtn.innerHTML = `${iconTag(activeIcon, "ui-icon")}<span id="studio-floating-group-label">${escapeHtml(activeTitle)}</span>`;
+        refreshIcons(toggleBtn);
+      }
+
+      floatingList.setAttribute("aria-label", "Daftar Kelompok Profil");
+      floatingList.innerHTML = SECTION_ORDER.map((key) => {
         const meta = APP().SECTION_META[key];
-        const secIcon = state.profile[key]?.icon || meta.icon;
+        const secIcon = state?.profile?.[key]?.icon || meta.icon;
         const isActive = studioUiState.activeGroup === key;
-        const countNum =
-          key === "bio"
-            ? `<span class="group-count-num is-bio-tag">Bio</span>`
-            : `<span class="group-count-num">${escapeHtml(getGroupItemCountLabel(key, state))}</span>`;
+        const countLabel =
+          key === "bio" ? "Utama" : getGroupItemCountLabel(key, state);
         return `
-          <button
-            type="button"
-            class="studio-group-btn ${isActive ? "is-active" : ""}"
-            data-group-tab="${escapeHtml(key)}"
-          >
-            <span class="studio-group-btn-left">
-              ${iconTag(secIcon)}
-              <span>${escapeHtml(meta.title)}</span>
-            </span>
-            ${countNum}
-          </button>
+          <li>
+            <button
+              type="button"
+              class="toc-link studio-floating-link ${isActive ? "is-active" : ""}"
+              data-group-tab="${escapeHtml(key)}"
+            >
+              ${iconTag(secIcon, "toc-icon")}
+              <span class="studio-floating-text">${escapeHtml(meta.title)}</span>
+              <span class="studio-floating-count ${key === "bio" ? "is-bio-tag" : ""}">${escapeHtml(countLabel)}</span>
+            </button>
+          </li>
         `;
       }).join("");
-      refreshIcons(tabsContainer);
+      refreshIcons(floatingList);
+      return;
     }
 
-    if (mobileSelect) {
-      mobileSelect.innerHTML = SECTION_ORDER.map((key) => {
-        const meta = APP().SECTION_META[key];
-        const suffix = key === "bio" ? "" : ` (${getGroupItemCountLabel(key, state)} item)`;
-        return `<option value="${escapeHtml(key)}" ${studioUiState.activeGroup === key ? "selected" : ""}>${escapeHtml(meta.title + suffix)}</option>`;
+    if (tab === "settings") {
+      floatingGroups.hidden = false;
+      floatingGroups.setAttribute("aria-label", "Navigasi Visibilitas, Privasi & Tema");
+
+      const activeSec =
+        STUDIO_SETTINGS_SECTIONS.find((s) => s.key === studioUiState.activeSettingsSection) ||
+        STUDIO_SETTINGS_SECTIONS[0];
+
+      if (toggleBtn) {
+        toggleBtn.setAttribute("title", "Pilih Bagian Pengaturan");
+        toggleBtn.innerHTML = `${iconTag(activeSec.icon, "ui-icon")}<span id="studio-floating-group-label">${escapeHtml(activeSec.label)}</span>`;
+        refreshIcons(toggleBtn);
+      }
+
+      floatingList.setAttribute("aria-label", "Daftar Bagian Pengaturan");
+      floatingList.innerHTML = STUDIO_SETTINGS_SECTIONS.map((sec) => {
+        const isActive = sec.key === activeSec.key;
+        return `
+          <li>
+            <button
+              type="button"
+              class="toc-link studio-floating-link ${isActive ? "is-active" : ""}"
+              data-settings-section="${escapeHtml(sec.key)}"
+            >
+              ${iconTag(sec.icon, "toc-icon")}
+              <span class="studio-floating-text">${escapeHtml(sec.label)}</span>
+            </button>
+          </li>
+        `;
       }).join("");
+      refreshIcons(floatingList);
+      return;
     }
+
+    floatingGroups.hidden = true;
+  }
+
+  function renderStudioGroupTabs(state) {
+    const bannerEl = document.getElementById("studio-active-group-banner");
+    const activeMeta = APP().SECTION_META[studioUiState.activeGroup];
+
+    renderStudioLeftFloatingPanel(state);
 
     if (bannerEl) {
-      const activeMeta = APP().SECTION_META[studioUiState.activeGroup];
       const perPage = APP().getItemsPerPage(state);
       const countText =
         studioUiState.activeGroup === "bio"
-          ? "Narasi Bio, Biodata & Kontak Utama"
+          ? "Ringkasan Hero, Biodata & Kontak Utama"
           : `${getGroupItemCountLabel(studioUiState.activeGroup, state)} item tersimpan • ${perPage}/halaman`;
       bannerEl.innerHTML = `
         <span>Sedang mengedit: <strong>${escapeHtml(activeMeta?.title || studioUiState.activeGroup)}</strong></span>
         <span class="active-banner-sub">${escapeHtml(countText)}</span>
       `;
     }
+
+    renderStudioFloatingTabs();
   }
 
   function getItemTitlePreview(sectionKey, item) {
@@ -1997,7 +3374,7 @@
       case "courseTraining":
         return item.title || "Kursus / Pelatihan";
       case "scientificPublication":
-        return `${item.title || "Scientific Publication"}${item.year ? ` (${item.year})` : ""}`;
+        return `${item.title || "Publication"}${item.year ? ` (${item.year})` : ""}`;
       case "book":
         return `${item.title || "Book"}${item.year ? ` (${item.year})` : ""}`;
       case "language":
@@ -2018,10 +3395,8 @@
   function renderItemFormHtml(groupKey, item = null) {
     const isEditing = Boolean(item && item.id);
     const formId = isEditing ? "studio-edit-item-form" : "studio-add-item-form";
-    const submitLabel = isEditing ? "Simpan Perubahan Item" : `+ Tambah ${APP().SECTION_META[groupKey]?.title || "Item"}`;
-    const cancelBtnHtml = isEditing
-      ? `<button type="button" id="btn-cancel-edit-item" class="btn-secondary-action">Batal</button>`
-      : "";
+    const submitLabel = isEditing ? "Simpan Perubahan Item" : `Simpan ${APP().SECTION_META[groupKey]?.title || "Item"}`;
+    const cancelBtnHtml = `<button type="button" id="btn-cancel-edit-item" class="btn-secondary-action">Batal</button>`;
 
     const val = (k, fallback = "") => escapeHtml(item && item[k] !== undefined && item[k] !== null ? item[k] : fallback);
     const techVal = () => {
@@ -2095,11 +3470,25 @@
         const curLevel = item && item.level ? String(item.level).trim() : "";
         const skillLevels = ["Beginner", "Intermediate", "Advanced", "Expert"];
         const hasCustomSkillLevel = curLevel && !skillLevels.includes(curLevel);
+        const pctVal = parseOptionalPercent(item ? item.percentage : "");
+        const sliderVal = pctVal !== null ? pctVal : 0;
         return `
           <form id="${formId}" class="studio-form-grid" data-editing-id="${isEditing ? escapeHtml(item.id) : ""}">
             <label>Skill Name <input type="text" name="name" value="${val("name")}" required /></label>
             <label>Category <input type="text" name="category" value="${val("category")}" placeholder="Hard Skill / Soft Skill" /></label>
-            <label>Level
+            <div class="full-span sub-form-box skill-scale-box">
+              <h4>Skala Kemahiran (0–100, Opsional)</h4>
+              <div class="slider-score-row">
+                <input type="range" min="0" max="100" step="1" data-skill-range="1" value="${sliderVal}" aria-label="Slider Skala Skill 0-100" />
+                <div class="slider-num-wrap">
+                  <input type="number" name="percentage" min="0" max="100" step="1" data-skill-number="1" value="${pctVal !== null ? pctVal : ""}" placeholder="0-100" aria-label="Angka Skala Skill" />
+                  <span class="slider-pct-unit">/ 100</span>
+                </div>
+                <button type="button" class="btn-mini" data-clear-skill-pct="1">Kosongkan</button>
+              </div>
+              <p class="setting-hint" style="margin:6px 0 0;">Menggeser skala 0–100 akan mengisi saran Label Level di bawah secara otomatis, namun Anda tetap bebas mengganti Label Level secara manual tanpa terikat.</p>
+            </div>
+            <label class="full-span">Label Level
               <select name="level">
                 <option value="">-- Tidak Ditampilkan --</option>
                 ${skillLevels
@@ -2208,6 +3597,22 @@
           "Native / Bilingual (C2)"
         ];
         const hasCustomProf = curProf && !profLevels.includes(curProf);
+        const hasSubSkills = getLanguageSubSkillsList(item).length > 0;
+        const subInputsHtml = LANGUAGE_SUBSKILL_FIELDS.map((f) => {
+          const p = parseOptionalPercent(item ? item[f.key] : "");
+          return `
+            <div class="lang-sub-control">
+              <label for="lang-num-${f.key}">${escapeHtml(f.label)}</label>
+              <div class="slider-score-row is-compact">
+                <input type="range" min="0" max="100" step="1" data-lang-range="${f.key}" value="${p !== null ? p : 0}" aria-label="Slider ${escapeHtml(f.label)}" />
+                <div class="slider-num-wrap">
+                  <input id="lang-num-${f.key}" type="number" name="${f.key}" min="0" max="100" step="1" data-lang-number="${f.key}" value="${p !== null ? p : ""}" placeholder="0-100" />
+                  <span class="slider-pct-unit">/ 100</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join("");
         return `
           <form id="${formId}" class="studio-form-grid" data-editing-id="${isEditing ? escapeHtml(item.id) : ""}">
             <label>Language <input type="text" name="language" value="${val("language")}" required placeholder="misal: English, Japanese" /></label>
@@ -2223,7 +3628,16 @@
               </select>
             </label>
             <label>Language Test <input type="text" name="testName" value="${val("testName")}" placeholder="TOEFL ITP / IELTS / JLPT" /></label>
-            <label>Test Score <input type="text" name="testScore" value="${val("testScore")}" placeholder="misal: 565 atau 7.5" /></label>
+            <label>Test Score <input type="text" name="testScore" value="${val("testScore")}" placeholder="misal: 565, 7.5, atau N2" /></label>
+            <div class="full-span sub-form-box lang-subskills-card">
+              <label class="checkbox-inline">
+                <input type="checkbox" id="lang-subskills-toggle" ${hasSubSkills ? "checked" : ""} />
+                <span>Tambahkan Rincian Kemampuan Bahasa (Skala 0–100, Opsional)</span>
+              </label>
+              <div id="lang-subskills-box" class="lang-subskills-grid" ${hasSubSkills ? "" : "hidden"}>
+                ${subInputsHtml}
+              </div>
+            </div>
             <div class="full-span form-actions">
               <button type="submit" class="btn-primary">${submitLabel}</button>
               ${cancelBtnHtml}
@@ -2286,14 +3700,30 @@
           </form>
         `;
       case "socialMedia": {
-        const platforms = ["LinkedIn", "GitHub", "Pinterest", "YouTube", "WhatsApp", "TikTok", "Facebook", "X"];
-        const curPlat = item && item.platform ? item.platform : "LinkedIn";
+        const platforms = [
+          "LinkedIn",
+          "GitHub",
+          "Instagram",
+          "Pinterest",
+          "YouTube",
+          "WhatsApp",
+          "TikTok",
+          "Facebook",
+          "X",
+          "Website / Portfolio"
+        ];
+        const curPlat = item && item.platform ? String(item.platform).trim() : "LinkedIn";
+        const hasCustomPlat = curPlat && !platforms.includes(curPlat);
         return `
           <form id="${formId}" class="studio-form-grid" data-editing-id="${isEditing ? escapeHtml(item.id) : ""}">
             <label>Platform
-              <select name="platform">
-                ${platforms.map((p) => `<option value="${p}" ${curPlat === p ? "selected" : ""}>${p}</option>`).join("")}
-              </select>
+              <div class="social-select-row">
+                <span id="social-modal-brand-preview">${renderSocialBrandBadge(curPlat)}</span>
+                <select name="platform">
+                  ${platforms.map((p) => `<option value="${escapeHtml(p)}" ${curPlat === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
+                  ${hasCustomPlat ? `<option value="${escapeHtml(curPlat)}" selected>${escapeHtml(curPlat)} (Custom)</option>` : ""}
+                </select>
+              </div>
             </label>
             <label>Username / Handle <input type="text" name="username" value="${val("username")}" placeholder="@username" /></label>
             <label class="full-span">URL <input type="text" name="url" value="${val("url")}" placeholder="https://..." /></label>
@@ -2382,7 +3812,8 @@
         }
         const padBox = document.getElementById("bio-signature-pad-box");
         if (padBox) padBox.hidden = true;
-        showToast("Tanda tangan diterapkan. Klik 'Simpan Bio' untuk menyimpan.");
+        markFormDirty("bio");
+        showToast("Tanda tangan diterapkan. Klik 'Simpan Biodata' untuk menyimpan.");
       });
     }
   }
@@ -2402,7 +3833,7 @@
       });
 
     if (!items.length) {
-      return `<p class="empty-note">Belum ada item. Tambahkan item baru menggunakan form di bawah.</p>`;
+      return `<p class="empty-note">Belum ada item pada bagian ini. Klik tombol <strong>+ Tambah Item</strong> di atas untuk menambahkan.</p>`;
     }
 
     if (!entries.length) {
@@ -2412,12 +3843,21 @@
     const isFiltered = Boolean(q);
     return entries
       .map(({ item, origIdx }) => {
-        const meterHtml =
-          groupKey === "skill"
-            ? renderMeterBars(getSkillLevelStep(item.level), 4, item.level)
-            : groupKey === "language"
-              ? renderMeterBars(getLanguageLevelStep(item.proficiency), 5, item.proficiency)
-              : "";
+        let extraMetaHtml = "";
+        if (groupKey === "skill") {
+          const pct = parseOptionalPercent(item.percentage);
+          const meterHtml = renderMeterBars(getSkillLevelStep(item.level), 4, item.level);
+          extraMetaHtml = `${pct !== null ? `<span class="studio-pct-pill">${pct}/100</span>` : ""}${meterHtml}`;
+        } else if (groupKey === "language") {
+          const meterHtml = renderMeterBars(getLanguageLevelStep(item.proficiency), 5, item.proficiency);
+          const subCount = getLanguageSubSkillsList(item).length;
+          extraMetaHtml = `${meterHtml}${subCount ? `<span class="studio-sub-pill">${subCount} aspek</span>` : ""}`;
+        } else if (groupKey === "socialMedia") {
+          extraMetaHtml = "";
+        }
+
+        const socialLogoHtml =
+          groupKey === "socialMedia" ? renderSocialBrandBadge(item.platform, "is-sm") : "";
         const safeItemThumb = sanitizeUrl(item.image);
         const itemThumbHtml = safeItemThumb
           ? `<img class="studio-item-thumb" src="${escapeHtml(safeItemThumb)}" alt="" referrerpolicy="no-referrer" />`
@@ -2432,9 +3872,10 @@
           <div class="studio-item-row" data-item-id="${escapeHtml(item.id)}">
             <div class="studio-item-info">
               <span class="item-order-num">#${origIdx + 1}</span>
+              ${socialLogoHtml}
               ${itemThumbHtml}
               <strong>${escapeHtml(getItemTitlePreview(groupKey, item))}</strong>
-              ${meterHtml}
+              ${extraMetaHtml}
             </div>
             <div class="studio-item-actions">
               <button type="button" class="btn-mini" data-edit-item-id="${escapeHtml(item.id)}">Edit</button>
@@ -2455,9 +3896,11 @@
     const activeEl = document.activeElement;
     if (
       !studioUiState.forceEditorRender &&
-      activeEl &&
-      editorContainer.contains(activeEl) &&
-      (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA")
+      (studioUiState.dirty.bio ||
+        studioUiState.dirty.item ||
+        (activeEl &&
+          editorContainer.contains(activeEl) &&
+          (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA")))
     ) {
       return;
     }
@@ -2511,9 +3954,20 @@
       const b = sec.data || {};
       const safeAvatarThumb = sanitizeUrl(b.avatar);
       const safeSigThumb = sanitizeUrl(b.signature);
+      const titleSlots =
+        typeof APP().getBioTitleSlots === "function"
+          ? APP().getBioTitleSlots(b)
+          : { prefix: String(b.titlePrefix || "").trim(), suffix: String(b.titleSuffix || "").trim() };
+      const curGender = String(b.gender || "").trim();
+      const genderOpts = ["Laki-laki", "Wanita"];
+      const hasCustomGender = curGender && !genderOpts.includes(curGender);
+      const curMarital = String(b.maritalStatus || "").trim();
+      const maritalOpts = ["Belum Menikah", "Menikah", "Cerai Hidup", "Cerai Mati"];
+      const hasCustomMarital = curMarital && !maritalOpts.includes(curMarital);
+
       editorContainer.innerHTML = `
         <div class="editor-panel-header">
-          <h3>${iconTag(currentIcon)} <span>Edit Bio &amp; Biodata</span></h3>
+          <h3>${iconTag(currentIcon)} <span>Edit Biodata &amp; Kontak Utama</span></h3>
         </div>
         ${iconControlHtml}
         <form id="studio-bio-form" class="studio-form-grid">
@@ -2534,27 +3988,60 @@
 
           <label>Full Name <input type="text" name="fullName" value="${escapeHtml(b.fullName)}" /></label>
           <label>Nick Name <input type="text" name="nickName" value="${escapeHtml(b.nickName)}" /></label>
-          <label>Professional Title <input type="text" name="professionalTitle" value="${escapeHtml(b.professionalTitle)}" placeholder="contoh: S.Kom. atau Ir." /></label>
-          <label>Letak Professional Title
-            <select name="titlePosition">
-              <option value="suffix" ${b.titlePosition !== "prefix" ? "selected" : ""}>Di Akhir Nama (Suffix)</option>
-              <option value="prefix" ${b.titlePosition === "prefix" ? "selected" : ""}>Di Awal Nama (Prefix)</option>
-            </select>
-          </label>
+
+          <div class="full-span sub-form-box bio-titles-box">
+            <div class="bio-titles-head">
+              <div>
+                <h4>Gelar / Professional Title (Hero &amp; Header Dokumen)</h4>
+                <p class="setting-hint" style="margin:2px 0 0;">Isi gelar depan (Prefix) dan/atau gelar belakang (Suffix). Jika terisi, gelar otomatis ditampilkan bersama nama pada Hero Profil.</p>
+              </div>
+            </div>
+            <div class="studio-form-grid">
+              <label>Gelar Depan / Prefix (Opsional)
+                <input type="text" name="titlePrefix" value="${escapeHtml(titleSlots.prefix)}" placeholder="misal: Dr., Ir., Prof." />
+              </label>
+              <label>Gelar Belakang / Suffix (Opsional)
+                <input type="text" name="titleSuffix" value="${escapeHtml(titleSlots.suffix)}" placeholder="misal: S.Kom., M.T." />
+              </label>
+            </div>
+            <div class="bio-title-preview">
+              <span class="bio-title-preview-label">Pratinjau Nama di Hero:</span>
+              <strong id="bio-fullname-title-preview">${escapeHtml(b.fullName || "Nama Lengkap")}</strong>
+            </div>
+          </div>
+
           <label class="full-span">Headline (Hero) <input type="text" name="headline" value="${escapeHtml(b.headline)}" /></label>
-          <label class="full-span">Summary (Ditampilkan di bagian Bio) <textarea name="summary" rows="3">${escapeHtml(b.summary)}</textarea></label>
+          <label class="full-span">Summary / Bio Singkat (Ditampilkan di Hero Profil) <textarea name="summary" rows="3">${escapeHtml(b.summary)}</textarea></label>
+
           <label>City of Birth <input type="text" name="cityOfBirth" value="${escapeHtml(b.cityOfBirth)}" /></label>
           <label>Place of Birth <input type="text" name="placeOfBirth" value="${escapeHtml(b.placeOfBirth)}" /></label>
+
           <label>Date of Birth <input type="date" name="dateOfBirth" value="${escapeHtml(b.dateOfBirth)}" /></label>
-          <label>Gender <input type="text" name="gender" value="${escapeHtml(b.gender)}" /></label>
+          <label>Gender (Opsional)
+            <select name="gender">
+              <option value="">-- Tidak Dipilih --</option>
+              ${genderOpts.map((g) => `<option value="${g}" ${curGender === g ? "selected" : ""}>${g}</option>`).join("")}
+              ${hasCustomGender ? `<option value="${escapeHtml(curGender)}" selected>${escapeHtml(curGender)} (Custom)</option>` : ""}
+            </select>
+          </label>
+
           <label>Religion <input type="text" name="religion" value="${escapeHtml(b.religion)}" /></label>
-          <label>Marital Status <input type="text" name="maritalStatus" value="${escapeHtml(b.maritalStatus)}" /></label>
-          <label>Nationality <input type="text" name="nationality" value="${escapeHtml(b.nationality)}" /></label>
-          <label>Height (cm) <input type="number" step="any" name="heightCm" value="${escapeHtml(b.heightCm)}" placeholder="cm" /></label>
-          <label>Weight (kg) <input type="number" step="any" name="weightKg" value="${escapeHtml(b.weightKg)}" placeholder="kg" /></label>
+          <label>Marital Status (Opsional)
+            <select name="maritalStatus">
+              <option value="">-- Tidak Dipilih --</option>
+              ${maritalOpts.map((m) => `<option value="${m}" ${curMarital === m ? "selected" : ""}>${m}</option>`).join("")}
+              ${hasCustomMarital ? `<option value="${escapeHtml(curMarital)}" selected>${escapeHtml(curMarital)} (Custom)</option>` : ""}
+            </select>
+          </label>
+
+          <label class="full-span">Nationality <input type="text" name="nationality" value="${escapeHtml(b.nationality)}" /></label>
+
           <label>Phone <input type="text" name="phone" value="${escapeHtml(b.phone)}" /></label>
           <label>Email <input type="email" name="email" value="${escapeHtml(b.email)}" /></label>
-          <label>Last Education <input type="text" name="lastEducation" value="${escapeHtml(b.lastEducation)}" /></label>
+
+          <label>Height (cm) <input type="number" step="any" name="heightCm" value="${escapeHtml(b.heightCm)}" placeholder="cm" /></label>
+          <label>Weight (kg) <input type="number" step="any" name="weightKg" value="${escapeHtml(b.weightKg)}" placeholder="kg" /></label>
+
           <label class="full-span">Address <input type="text" name="address" value="${escapeHtml(b.address)}" /></label>
 
           <div class="full-span sub-form-box">
@@ -2598,20 +4085,21 @@
           </div>
 
           <div class="full-span form-actions">
-            <button type="submit" class="btn-primary">Simpan Bio</button>
+            <button type="submit" class="btn-primary">Simpan Biodata</button>
+            <span id="studio-bio-dirty-pill" class="save-dirty-pill" ${studioUiState.dirty.bio ? "" : "hidden"}>Ada perubahan belum disimpan</span>
           </div>
         </form>
       `;
+      updateBioTitleLivePreview();
       bindSignaturePadCanvas();
+      captureFormBaseline("bio");
+      updateDirtyIndicators();
       refreshIcons(editorContainer);
       return;
     }
 
     const items = Array.isArray(sec.items) ? sec.items : [];
     const itemsPerPage = APP().getItemsPerPage(state);
-    const editingItem = studioUiState.editingItemId
-      ? items.find((it) => String(it.id) === String(studioUiState.editingItemId)) || null
-      : null;
 
     const listHtml = renderStudioItemsListMarkup(
       groupKey,
@@ -2649,26 +4137,50 @@
     editorContainer.innerHTML = `
       <div class="editor-panel-header editor-panel-header-row">
         <h3>${iconTag(currentIcon)} <span>Kelola ${escapeHtml(meta.title)}</span></h3>
-        ${sortBtnHtml}
+        <div class="editor-panel-header-actions">
+          ${sortBtnHtml}
+          <button type="button" id="btn-open-add-item-modal" class="btn-primary btn-sm-action">
+            ${iconTag("plus", "ui-icon")}
+            <span>Tambah ${escapeHtml(meta.title)}</span>
+          </button>
+        </div>
       </div>
       ${iconControlHtml}
       ${filterRowHtml}
       <div id="studio-items-list-container" class="studio-items-list">${listHtml}</div>
-      <div class="add-item-box">
-        <h4>${editingItem ? `Edit Item ${escapeHtml(meta.title)}` : `Tambah Item ${escapeHtml(meta.title)}`}</h4>
-        ${renderItemFormHtml(groupKey, editingItem)}
-      </div>
     `;
+    updateDirtyIndicators();
     refreshIcons(editorContainer);
   }
 
   function renderStudioBookmarksList() {
     const listEl = document.getElementById("studio-bookmarks-list");
-    if (!listEl || !APP() || typeof APP().getBookmarks !== "function") return;
+    const slotCounterEl = document.getElementById("bm-slot-counter");
+    const navCountEl = document.getElementById("nav-bookmark-count");
+    const mobileCountEl = document.getElementById("mobile-bookmark-count");
+
+    if (!APP() || typeof APP().getBookmarks !== "function") return;
 
     const bookmarks = APP().getBookmarks();
+    const maxBm = APP().MAX_BOOKMARKS || 7;
+    const isFull = bookmarks.length >= maxBm;
+
+    if (navCountEl) {
+      navCountEl.textContent = `${bookmarks.length}/${maxBm}`;
+      navCountEl.classList.toggle("is-full", isFull);
+    }
+    if (mobileCountEl) {
+      mobileCountEl.textContent = `${bookmarks.length}/${maxBm}`;
+    }
+    if (slotCounterEl) {
+      slotCounterEl.textContent = `${bookmarks.length} / ${maxBm} Terpakai`;
+      slotCounterEl.classList.toggle("is-full", isFull);
+    }
+
+    if (!listEl) return;
+
     if (!bookmarks.length) {
-      listEl.innerHTML = `<p class="empty-note">Belum ada bookmark/snapshot lokal tersimpan.</p>`;
+      listEl.innerHTML = `<p class="empty-note">Belum ada bookmark/snapshot lokal tersimpan (0/${maxBm}).</p>`;
       return;
     }
 
@@ -2677,11 +4189,15 @@
         (bm) => `
           <div class="bookmark-item-row" data-bookmark-id="${escapeHtml(bm.id)}">
             <div class="bookmark-meta">
-              <strong>${escapeHtml(bm.label)}</strong>
+              <div class="bookmark-title-line">
+                <strong>${escapeHtml(bm.label)}</strong>
+                <span class="bookmark-origin-pill">${escapeHtml(bm.origin || "Snapshot")}</span>
+              </div>
               <small>${escapeHtml(formatTimestamp(bm.savedAt))}</small>
             </div>
             <div class="bookmark-actions">
               <button type="button" class="btn-mini" data-apply-bookmark="${escapeHtml(bm.id)}">Muat</button>
+              <button type="button" class="btn-mini" data-replace-bookmark="${escapeHtml(bm.id)}" title="Timpa slot ini dengan data profil aktif saat ini">Timpa</button>
               <button type="button" class="btn-mini btn-danger" data-delete-bookmark="${escapeHtml(bm.id)}">Hapus</button>
             </div>
           </div>
@@ -2706,9 +4222,9 @@
 
     if (isPublic) {
       warnEl.textContent =
-        "Mode Ekspor Publik aktif: field biodata yang tidak dicentang pada visibilitas serta draf Cover Letter pribadi akan dikosongkan sebelum diekspor.";
+        "Mode Publik (profile.txt): field biodata yang tidak dicentang pada visibilitas serta draf Cover Letter pribadi otomatis dibuang agar aman diunggah ke GitHub Pages atau dibagikan via link.";
     } else {
-      warnEl.textContent = `Peringatan: Ekspor Lengkap menyertakan seluruh data pribadi${
+      warnEl.textContent = `Peringatan Backup Lengkap (profile-backup-full.txt): menyertakan seluruh data pribadi${
         exposed.length ? ` (${exposed.join(", ")})` : ""
       }, field tersembunyi, dan draf Cover Letter.`;
     }
@@ -2718,7 +4234,16 @@
     const previewEl = document.getElementById("resume-preview-area");
     if (!previewEl) return;
 
-    const docLang = state?.settings?.documentLang === "en" ? "en" : "id";
+    const savedResumeLang =
+      state?.settings?.resumeLang === "en" || state?.settings?.resumeLang === "id"
+        ? state.settings.resumeLang
+        : state?.settings?.documentLang === "en"
+          ? "en"
+          : "id";
+    const docLang =
+      APP().getSourceType() === "url"
+        ? studioUiState.resumeLang || savedResumeLang
+        : savedResumeLang;
     const labels =
       docLang === "en"
         ? {
@@ -2728,7 +4253,7 @@
             skills: "Skills",
             achievements: "Achievements",
             courses: "Courses & Training",
-            publications: "Scientific Publications",
+            publications: "Publications",
             books: "Books",
             languages: "Languages",
             organizations: "Organizations",
@@ -2744,7 +4269,7 @@
             skills: "Skills",
             achievements: "Achievements",
             courses: "Course & Training",
-            publications: "Scientific Publication",
+            publications: "Publication",
             books: "Book",
             languages: "Languages",
             organizations: "Organizations",
@@ -2830,11 +4355,13 @@
       ${
         skillItems.length
           ? `<section class="doc-block"><h3>${labels.skills}</h3><p>${skillItems
-              .map((s) =>
-                escapeHtml(
-                  `${s.name || ""}${s.level ? ` [${s.level}]` : ""}${s.category ? ` (${s.category})` : ""}`
-                )
-              )
+              .map((s) => {
+                const pct = parseOptionalPercent(s.percentage);
+                const levelPart = [s.level, pct !== null ? `${pct}/100` : ""].filter(Boolean).join(" • ");
+                return escapeHtml(
+                  `${s.name || ""}${levelPart ? ` [${levelPart}]` : ""}${s.category ? ` (${s.category})` : ""}`
+                );
+              })
               .filter(Boolean)
               .join(" • ")}</p></section>`
           : ""
@@ -2900,13 +4427,15 @@
       ${
         lngItems.length
           ? `<section class="doc-block"><h3>${labels.languages}</h3><p>${lngItems
-              .map((l) =>
-                escapeHtml(
+              .map((l) => {
+                const subs = getLanguageSubSkillsList(l);
+                const subText = subs.length ? ` [${subs.map((x) => `${x.label.split(" / ")[0]} ${x.pct}/100`).join(", ")}]` : "";
+                return escapeHtml(
                   `${l.language || ""}${l.proficiency ? ` (${l.proficiency})` : ""}${
                     l.testName || l.testScore ? ` — ${[l.testName, l.testScore].filter(Boolean).join(": ")}` : ""
-                  }`
-                )
-              )
+                  }${subText}`
+                );
+              })
               .filter(Boolean)
               .join(" • ")}</p></section>`
           : ""
@@ -2965,7 +4494,16 @@
 
   function renderCoverLetterFormAndPreview(state, useDraft = false) {
     const cl = useDraft ? getActiveCoverLetterDraft(state) : state.coverLetter || {};
-    const docLang = state?.settings?.documentLang === "en" ? "en" : "id";
+    const savedClLang =
+      state?.settings?.coverLetterLang === "en" || state?.settings?.coverLetterLang === "id"
+        ? state.settings.coverLetterLang
+        : state?.settings?.documentLang === "en"
+          ? "en"
+          : "id";
+    const docLang =
+      APP().getSourceType() === "url"
+        ? studioUiState.coverLetterLang || savedClLang
+        : savedClLang;
     const bio = state.profile.bio.data || {};
     const senderName =
       (APP().formatDisplayNameForTarget ? APP().formatDisplayNameForTarget("coverLetter", state) : "") ||
@@ -2981,6 +4519,9 @@
       if (formEl.date) formEl.date.value = cl.date || "";
       if (formEl.body) formEl.body.value = cl.body || "";
       if (formEl.includeSignature) formEl.includeSignature.checked = cl.includeSignature !== false;
+      if (!studioUiState.coverLetterDraft && !studioUiState.dirty.coverLetter) {
+        captureFormBaseline("coverLetter");
+      }
     }
 
     const splitEl = document.querySelector(".cover-letter-split");
@@ -3089,7 +4630,16 @@
     }
 
     const state = APP().getState();
-    const docLang = state?.settings?.documentLang === "en" ? "en" : "id";
+    const savedResumeLang =
+      state?.settings?.resumeLang === "en" || state?.settings?.resumeLang === "id"
+        ? state.settings.resumeLang
+        : state?.settings?.documentLang === "en"
+          ? "en"
+          : "id";
+    const docLang =
+      APP().getSourceType() === "url"
+        ? studioUiState.resumeLang || savedResumeLang
+        : savedResumeLang;
     const bio = state.profile.bio.data || {};
     const { Document, Packer, Paragraph, TextRun, HeadingLevel } = global.docx;
 
@@ -3194,7 +4744,11 @@
       children.push(
         new Paragraph({
           text: skillItems
-            .map((s) => `${s.name || ""}${s.level ? ` [${s.level}]` : ""}${s.category ? ` (${s.category})` : ""}`)
+            .map((s) => {
+              const pct = parseOptionalPercent(s.percentage);
+              const levelPart = [s.level, pct !== null ? `${pct}/100` : ""].filter(Boolean).join(" • ");
+              return `${s.name || ""}${levelPart ? ` [${levelPart}]` : ""}${s.category ? ` (${s.category})` : ""}`;
+            })
             .filter(Boolean)
             .join(" • "),
           spacing: { after: 100 }
@@ -3205,9 +4759,17 @@
     const extraSections = [
       ["Achievements", state.profile.achievement?.items || [], (a) => `${a.title || ""} (${[a.issuer, a.year].filter(Boolean).join(", ")}) ${a.description || ""}`],
       [docLang === "en" ? "Courses & Training" : "Course & Training", state.profile.courseTraining?.items || [], (c) => `${c.title || ""} (${[c.organizer, c.year].filter(Boolean).join(", ")}) ${c.note || ""}`],
-      [docLang === "en" ? "Scientific Publications" : "Scientific Publication", state.profile.scientificPublication?.items || [], (p) => `${p.title || ""} (${[p.journalOrConference, p.year].filter(Boolean).join(", ")}) ${p.authors ? `— ${p.authors}` : ""} ${p.doiOrUrl || ""}`],
+      [docLang === "en" ? "Publications" : "Publication", state.profile.scientificPublication?.items || [], (p) => `${p.title || ""} (${[p.journalOrConference, p.year].filter(Boolean).join(", ")}) ${p.authors ? `— ${p.authors}` : ""} ${p.doiOrUrl || ""}`],
       [docLang === "en" ? "Books" : "Book", state.profile.book?.items || [], (bk) => `${bk.title || ""}${bk.role ? ` (${bk.role})` : ""} (${[bk.publisher, bk.year].filter(Boolean).join(", ")}) ${bk.isbn ? `ISBN: ${bk.isbn}` : ""} ${bk.description || ""}`],
-      ["Languages", state.profile.language?.items || [], (l) => `${l.language || ""} (${l.proficiency || ""}) ${[l.testName, l.testScore].filter(Boolean).join(": ")}`],
+      [
+        "Languages",
+        state.profile.language?.items || [],
+        (l) => {
+          const subs = getLanguageSubSkillsList(l);
+          const subText = subs.length ? ` [${subs.map((x) => `${x.label.split(" / ")[0]} ${x.pct}/100`).join(", ")}]` : "";
+          return `${l.language || ""} (${l.proficiency || ""}) ${[l.testName, l.testScore].filter(Boolean).join(": ")}${subText}`;
+        }
+      ],
       ["Organizations", state.profile.organization?.items || [], (o) => `${o.organizationName || ""} — ${o.role || ""} (${o.period || ""}) ${o.description || ""}`],
       ["Projects", state.profile.project?.items || [], (p) => `${p.title || ""} (${p.year || ""}) ${p.description || ""}`],
       ["Interests", state.profile.interest?.items || [], (i) => `${i.name || ""}${i.note ? ` — ${i.note}` : ""}`],
@@ -3239,7 +4801,16 @@
     }
 
     const state = APP().getState();
-    const docLang = state?.settings?.documentLang === "en" ? "en" : "id";
+    const savedClLang =
+      state?.settings?.coverLetterLang === "en" || state?.settings?.coverLetterLang === "id"
+        ? state.settings.coverLetterLang
+        : state?.settings?.documentLang === "en"
+          ? "en"
+          : "id";
+    const docLang =
+      APP().getSourceType() === "url"
+        ? studioUiState.coverLetterLang || savedClLang
+        : savedClLang;
     const cl = getActiveCoverLetterDraft(state);
     const bio = state.profile.bio.data || {};
     const senderName =
@@ -3362,15 +4933,18 @@
   }
 
   function setActiveStudioTab(tabName) {
+    const prevTab = studioUiState.activeTab;
     studioUiState.activeTab = tabName;
-    document.querySelectorAll("[data-studio-tab]").forEach((btn) => {
-      const isMatch = btn.getAttribute("data-studio-tab") === tabName;
-      btn.classList.toggle("is-active", isMatch);
-      btn.setAttribute("aria-selected", String(isMatch));
-    });
     document.querySelectorAll("[data-studio-panel]").forEach((panel) => {
       panel.hidden = panel.getAttribute("data-studio-panel") !== tabName;
     });
+    closeFloatingStudioPopovers();
+    renderStudioLeftFloatingPanel(APP() ? APP().getState() : null);
+    renderStudioFloatingTabs();
+
+    if (prevTab !== tabName && hasAnyDirtyForm()) {
+      showToast("Catatan: ada perubahan di form yang belum diklik Simpan.");
+    }
   }
 
   function insertTextAtCursor(textarea, snippet) {
@@ -3383,20 +4957,744 @@
     textarea.setSelectionRange(nextCursor, nextCursor);
   }
 
-  function bindStudioEvents() {
-    const studioRoot = document.getElementById("studio-app");
-    if (!studioRoot || studioRoot.dataset.bound) return;
-    studioRoot.dataset.bound = "1";
+  function bindStudioModalEvents() {
+    const bmModal = document.getElementById("studio-bookmark-modal");
+    const backupModal = document.getElementById("studio-backup-modal");
+    const itemModal = document.getElementById("studio-item-modal");
 
-    studioRoot.addEventListener("click", async (e) => {
-      const groupBtn = e.target.closest("[data-group-tab]");
-      if (groupBtn) {
-        studioUiState.activeGroup = groupBtn.getAttribute("data-group-tab");
+    document.querySelectorAll("[data-open-modal]").forEach((btn) => {
+      if (btn.dataset.modalTriggerBound) return;
+      btn.dataset.modalTriggerBound = "1";
+      btn.addEventListener("click", () => {
+        openStudioModal(btn.getAttribute("data-open-modal"), btn);
+      });
+    });
+
+    [bmModal, backupModal].forEach((modalEl) => {
+      if (!modalEl || modalEl.dataset.bound) return;
+      modalEl.dataset.bound = "1";
+
+      modalEl.addEventListener("click", async (e) => {
+        if (e.target === modalEl || e.target.closest("[data-close-studio-modal]")) {
+          closeStudioModal(true);
+          return;
+        }
+
+        if (e.target.closest("#btn-save-bookmark")) {
+          if (!ensureLocalEditPermission("menyimpan bookmark")) return;
+          const btnSave = document.getElementById("btn-save-bookmark");
+          const inputEl = document.getElementById("bookmark-label-input");
+          const labelVal = inputEl ? inputEl.value : "";
+
+          await runAnimatedProcess(
+            "bm-process-status",
+            "Menyimpan snapshot profil ke Bookmark lokal...",
+            [btnSave],
+            () => {
+              const res = APP().saveBookmark(labelVal);
+              if (!res || !res.ok) {
+                return {
+                  status: "failed",
+                  message: (res && res.error) || "Gagal menyimpan bookmark."
+                };
+              }
+              if (inputEl) inputEl.value = "";
+              renderStudioBookmarksList();
+              setStudioFeedback(`Bookmark "${res.entry.label}" tersimpan di perangkat ini.`);
+              return {
+                status: "finish",
+                message: `Bookmark "${res.entry.label}" berhasil disimpan.`
+              };
+            }
+          );
+          return;
+        }
+
+        const applyBmBtn = e.target.closest("[data-apply-bookmark]");
+        if (applyBmBtn) {
+          if (!ensureLocalEditPermission("memuat bookmark")) return;
+          const bmId = applyBmBtn.getAttribute("data-apply-bookmark");
+          studioUiState.editingItemId = null;
+          studioUiState.coverLetterDraft = null;
+          studioUiState.forceEditorRender = true;
+          clearFormDirty(null, true);
+          await runAnimatedProcess(
+            "bm-process-status",
+            "Memuat snapshot bookmark ke workspace aktif...",
+            [applyBmBtn],
+            () => {
+              const ok = APP().applyBookmark(bmId);
+              if (!ok) {
+                return { status: "failed", message: "Bookmark tidak ditemukan." };
+              }
+              setStudioFeedback("Snapshot bookmark berhasil dimuat ke state aktif.");
+              return { status: "finish", message: "Bookmark berhasil dimuat ke editor aktif." };
+            }
+          );
+          return;
+        }
+
+        const replaceBmBtn = e.target.closest("[data-replace-bookmark]");
+        if (replaceBmBtn) {
+          if (!ensureLocalEditPermission("menimpa bookmark")) return;
+          const bmId = replaceBmBtn.getAttribute("data-replace-bookmark");
+          const inputEl = document.getElementById("bookmark-label-input");
+          const customLabel = inputEl ? inputEl.value.trim() : "";
+
+          await runAnimatedProcess(
+            "bm-process-status",
+            "Menimpa slot bookmark dengan data aktif...",
+            [replaceBmBtn],
+            () => {
+              const res = APP().replaceBookmark(bmId, customLabel);
+              if (!res || !res.ok) {
+                return {
+                  status: "failed",
+                  message: (res && res.error) || "Gagal menimpa slot bookmark."
+                };
+              }
+              if (inputEl) inputEl.value = "";
+              renderStudioBookmarksList();
+              setStudioFeedback(`Slot bookmark "${res.entry.label}" diperbarui.`);
+              return {
+                status: "finish",
+                message: `Slot bookmark "${res.entry.label}" berhasil ditimpa.`
+              };
+            }
+          );
+          return;
+        }
+
+        const delBmBtn = e.target.closest("[data-delete-bookmark]");
+        if (delBmBtn) {
+          const bmId = delBmBtn.getAttribute("data-delete-bookmark");
+          const bmEntry = (APP().getBookmarks() || []).find((b) => b.id === bmId);
+          const ok = await openConfirmDialog({
+            title: "Hapus Bookmark / Snapshot",
+            message: "Snapshot profil ini akan dihapus permanen dari penyimpanan lokal browser.",
+            targetLabel: bmEntry ? bmEntry.label : "",
+            confirmLabel: "Ya, Hapus Bookmark",
+            cancelLabel: "Batal",
+            isDanger: true,
+            triggerEl: delBmBtn
+          });
+          if (!ok) return;
+          APP().deleteBookmark(bmId);
+          renderStudioBookmarksList();
+          setProcessStatus("bm-process-status", "finish", "Bookmark dihapus dari penyimpanan lokal.");
+          setStudioFeedback("Bookmark dihapus dari penyimpanan lokal.");
+          return;
+        }
+
+        if (e.target.closest("#btn-export-txt")) {
+          const btnExport = document.getElementById("btn-export-txt");
+          const modeSelect = document.getElementById("export-privacy-mode");
+          const publicOnly = modeSelect ? modeSelect.value === "public" : true;
+          const filename = publicOnly ? "profile.txt" : "profile-backup-full.txt";
+
+          await runAnimatedProcess(
+            "backup-process-status",
+            `Mengekspor file ${filename}...`,
+            [btnExport],
+            () => {
+              const res = APP().exportTxt(APP().getState(), filename, { publicOnly });
+              if (!res || !res.ok) {
+                return { status: "failed", message: `Gagal mengekspor ${filename}.` };
+              }
+              const desc = publicOnly
+                ? `File publik ${filename} berhasil di-export (siap upload GitHub Pages).`
+                : `File backup lengkap ${filename} berhasil di-export.`;
+              setStudioFeedback(desc);
+              return { status: "finish", message: desc };
+            }
+          );
+          return;
+        }
+
+        if (e.target.closest("#btn-copy-share-link")) {
+          const shareOutput = document.getElementById("share-link-output");
+          const copyBtn = document.getElementById("btn-copy-share-link");
+          const urlVal = shareOutput ? shareOutput.value.trim() : "";
+
+          if (!urlVal) {
+            setProcessStatus("backup-process-status", "failed", "Shareable Link belum tersedia.");
+            return;
+          }
+
+          if (shareOutput) shareOutput.select();
+          const ok = await copyTextToClipboard(urlVal);
+          if (ok) {
+            setProcessStatus("backup-process-status", "finish", "URL Shareable Link berhasil disalin ke clipboard.");
+            setStudioFeedback("URL Shareable Link disalin ke clipboard.");
+            if (copyBtn) {
+              copyBtn.classList.add("is-copied");
+              setTimeout(() => copyBtn.classList.remove("is-copied"), 1400);
+            }
+          } else {
+            setProcessStatus("backup-process-status", "failed", "Gagal menyalin URL ke clipboard. Salin manual dari kotak tautan.");
+          }
+        }
+      });
+    });
+
+    if (itemModal && !itemModal.dataset.bound) {
+      itemModal.dataset.bound = "1";
+
+      itemModal.addEventListener("click", async (e) => {
+        if (e.target === itemModal || e.target.closest("[data-close-studio-modal]") || e.target.closest("#btn-cancel-edit-item")) {
+          await closeStudioModal(true);
+          return;
+        }
+
+        const clearImgBtn = e.target.closest("[data-clear-item-image]");
+        if (clearImgBtn) {
+          const ok = await openConfirmDialog({
+            title: "Hapus Foto Item",
+            message: "Foto pada item ini akan dikosongkan. Perubahan permanen diterapkan saat Anda klik simpan item.",
+            confirmLabel: "Ya, Hapus Foto",
+            cancelLabel: "Batal",
+            isDanger: true,
+            triggerEl: clearImgBtn
+          });
+          if (!ok) return;
+          const card = clearImgBtn.closest(".media-input-card");
+          const inp = card ? card.querySelector('input[name="image"]') : null;
+          const thumb = card ? card.querySelector(".media-thumb-item") : null;
+          if (inp) inp.value = "";
+          if (thumb) {
+            thumb.removeAttribute("src");
+            thumb.hidden = true;
+          }
+          evaluateFormDirty("item");
+          showToast("Foto dikosongkan. Klik simpan item untuk menerapkan.");
+          return;
+        }
+
+        if (e.target.closest("[data-clear-skill-pct]")) {
+          const formEl = itemModal.querySelector("form");
+          if (formEl) {
+            const numInp = formEl.querySelector('input[name="percentage"]');
+            const rngInp = formEl.querySelector("[data-skill-range]");
+            if (numInp) numInp.value = "";
+            if (rngInp) rngInp.value = "0";
+            evaluateFormDirty("item");
+          }
+        }
+      });
+
+      itemModal.addEventListener("input", (e) => {
+        const target = e.target;
+        if (!target) return;
+        const formEl = target.closest("form");
+        if (!formEl) return;
+
+        if (target.name === "image") {
+          const card = target.closest(".media-input-card");
+          const thumb = card ? card.querySelector(".media-thumb-item") : null;
+          const safeUrl = sanitizeUrl(target.value);
+          if (thumb) {
+            if (safeUrl) {
+              thumb.src = safeUrl;
+              thumb.hidden = false;
+            } else {
+              thumb.removeAttribute("src");
+              thumb.hidden = true;
+            }
+          }
+          evaluateFormDirty("item");
+          return;
+        }
+
+        if (target.hasAttribute("data-skill-range")) {
+          const pct = parseOptionalPercent(target.value);
+          const numInp = formEl.querySelector('input[name="percentage"]');
+          const lvlSel = formEl.querySelector('select[name="level"]');
+          if (numInp && pct !== null) numInp.value = String(pct);
+          if (lvlSel && pct !== null) {
+            const suggested = suggestSkillLevelFromPercent(pct);
+            if (suggested) lvlSel.value = suggested;
+          }
+          evaluateFormDirty("item");
+          return;
+        }
+
+        if (target.hasAttribute("data-skill-number")) {
+          const rngInp = formEl.querySelector("[data-skill-range]");
+          const lvlSel = formEl.querySelector('select[name="level"]');
+          const raw = String(target.value || "").trim();
+          if (raw === "") {
+            if (rngInp) rngInp.value = "0";
+          } else {
+            const pct = parseOptionalPercent(raw);
+            if (pct !== null) {
+              if (rngInp) rngInp.value = String(pct);
+              if (lvlSel) {
+                const suggested = suggestSkillLevelFromPercent(pct);
+                if (suggested) lvlSel.value = suggested;
+              }
+            }
+          }
+          evaluateFormDirty("item");
+          return;
+        }
+
+        const langRangeKey = target.getAttribute("data-lang-range");
+        if (langRangeKey) {
+          const numInp = formEl.querySelector(`input[name="${langRangeKey}"]`);
+          const pct = parseOptionalPercent(target.value);
+          if (numInp && pct !== null) numInp.value = String(pct);
+          evaluateFormDirty("item");
+          return;
+        }
+
+        const langNumKey = target.getAttribute("data-lang-number");
+        if (langNumKey) {
+          const rngInp = formEl.querySelector(`[data-lang-range="${langNumKey}"]`);
+          const pct = parseOptionalPercent(target.value);
+          if (rngInp) rngInp.value = pct !== null ? String(pct) : "0";
+          evaluateFormDirty("item");
+          return;
+        }
+
+        evaluateFormDirty("item");
+      });
+
+      itemModal.addEventListener("change", async (e) => {
+        const target = e.target;
+        if (!target) return;
+        const formEl = target.closest("form");
+
+        if (target.hasAttribute("data-item-image-file")) {
+          const file = target.files && target.files[0];
+          if (!file) return;
+          const card = target.closest(".media-input-card");
+          try {
+            const dataUrl = await APP().compressImageFileToDataUrl(file, { maxSize: 720, quality: 0.82 });
+            const inp = card ? card.querySelector('input[name="image"]') : null;
+            const thumb = card ? card.querySelector(".media-thumb-item") : null;
+            if (inp) inp.value = dataUrl;
+            if (thumb) {
+              thumb.src = dataUrl;
+              thumb.hidden = false;
+            }
+            evaluateFormDirty("item");
+            showToast("Foto dikompresi & siap disimpan. Klik simpan item.");
+          } catch (err) {
+            showToast(err.message, true);
+          } finally {
+            target.value = "";
+          }
+          return;
+        }
+
+        if (target.id === "edu-type-select") {
+          const isInformal = target.value === "informal";
+          itemModal.querySelectorAll("[data-formal-only]").forEach((el) => {
+            el.style.display = isInformal ? "none" : "";
+          });
+          evaluateFormDirty("item");
+          return;
+        }
+
+        if (target.id === "lang-subskills-toggle") {
+          const box = document.getElementById("lang-subskills-box");
+          if (box) box.hidden = !target.checked;
+          evaluateFormDirty("item");
+          return;
+        }
+
+        if (target.name === "platform" && formEl) {
+          const preview = document.getElementById("social-modal-brand-preview");
+          if (preview) {
+            preview.innerHTML = renderSocialBrandBadge(target.value);
+          }
+          evaluateFormDirty("item");
+          return;
+        }
+
+        if (target.hasAttribute("data-skill-number")) {
+          const raw = String(target.value || "").trim();
+          if (raw !== "") {
+            const pct = parseOptionalPercent(raw);
+            if (pct !== null) target.value = String(pct);
+          }
+        }
+
+        if (target.hasAttribute("data-lang-number")) {
+          const raw = String(target.value || "").trim();
+          if (raw !== "") {
+            const pct = parseOptionalPercent(raw);
+            if (pct !== null) target.value = String(pct);
+          }
+        }
+
+        if (formEl) {
+          evaluateFormDirty("item");
+        }
+      });
+
+      itemModal.addEventListener("submit", (e) => {
+        const formEl = e.target;
+        if (!formEl || (formEl.id !== "studio-add-item-form" && formEl.id !== "studio-edit-item-form")) return;
+        e.preventDefault();
+        const isEditForm = formEl.id === "studio-edit-item-form";
+        if (!ensureLocalEditPermission(isEditForm ? "mengedit item" : "menambah item")) return;
+
+        const fd = new FormData(formEl);
+        const groupKey = studioUiState.activeGroup;
+        const payload = {};
+        fd.forEach((val, key) => {
+          payload[key] = typeof val === "string" ? val.trim() : val;
+        });
+
+        if (groupKey === "experience") {
+          payload.isCurrent = fd.get("isCurrent") === "on";
+        }
+        if (groupKey === "skill") {
+          const pct = parseOptionalPercent(payload.percentage);
+          payload.percentage = pct !== null ? pct : "";
+        }
+        if (groupKey === "language") {
+          const langToggle = document.getElementById("lang-subskills-toggle");
+          const enabled = langToggle ? langToggle.checked : false;
+          LANGUAGE_SUBSKILL_FIELDS.forEach((f) => {
+            if (!enabled) {
+              payload[f.key] = "";
+            } else {
+              const p = parseOptionalPercent(payload[f.key]);
+              payload[f.key] = p !== null ? p : "";
+            }
+          });
+        }
+        if (groupKey === "project" && typeof payload.techStack === "string") {
+          payload.techStack = payload.techStack
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+        }
+
+        const itemId = isEditForm ? formEl.getAttribute("data-editing-id") : "";
+        clearFormDirty("item", true);
+        studioUiState.forceEditorRender = true;
+        if (document.activeElement && typeof document.activeElement.blur === "function") {
+          document.activeElement.blur();
+        }
+        closeStudioModal(true, true);
+
+        if (isEditForm) {
+          APP().updateSectionItem(groupKey, itemId, payload);
+          setStudioFeedback("Perubahan item tersimpan di ruang kerja aktif browser.");
+          showToast("Perubahan item berhasil disimpan.");
+        } else {
+          APP().addSectionItem(groupKey, payload);
+          setStudioFeedback("Item baru ditambahkan dan tersimpan di ruang kerja aktif browser.");
+          showToast("Item baru berhasil ditambahkan.");
+        }
+      });
+    }
+
+    if (backupModal && !backupModal.dataset.changeBound) {
+      backupModal.dataset.changeBound = "1";
+      backupModal.addEventListener("change", async (e) => {
+        if (e.target && (e.target.id === "export-privacy-mode" || e.target.id === "share-strip-base64")) {
+          const curState = APP().getState();
+          renderPrivacyHint(curState);
+          refreshLiveShareLink(curState);
+          return;
+        }
+
+        if (e.target && e.target.id === "input-import-txt") {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const lblImport = document.getElementById("lbl-import-txt");
+
+          await runAnimatedProcess(
+            "backup-process-status",
+            `Mengimpor ${file.name} ke lokal & Bookmark...`,
+            [lblImport],
+            async () => {
+              studioUiState.editingItemId = null;
+              studioUiState.coverLetterDraft = null;
+              studioUiState.forceEditorRender = true;
+              clearFormDirty(null, true);
+              const result = await APP().importTxt(file, { saveAsBookmark: true });
+              renderStudioBookmarksList();
+              refreshLiveShareLink(result.state);
+
+              if (result.bookmarkResult && result.bookmarkResult.ok) {
+                const msg = `File ${file.name} berhasil di-import ke penyimpanan lokal dan otomatis disimpan ke Bookmark.`;
+                setStudioFeedback(msg);
+                return { status: "finish", message: msg };
+              }
+              if (result.bookmarkResult && result.bookmarkResult.code === "MAX_BOOKMARKS") {
+                const msg = `File ${file.name} berhasil di-import ke lokal, tetapi belum masuk Bookmark karena slot sudah penuh (${APP().MAX_BOOKMARKS}/${APP().MAX_BOOKMARKS}). Hapus/timpa salah satu slot di modal Bookmark.`;
+                setStudioFeedback(`Data di-import dari ${file.name} (slot bookmark penuh).`);
+                return { status: "warning", message: msg };
+              }
+              const msg = `Data berhasil di-import dari ${file.name}.`;
+              setStudioFeedback(msg);
+              return { status: "finish", message: msg };
+            }
+          );
+          e.target.value = "";
+        }
+      });
+    }
+
+    const confirmModal = document.getElementById("studio-confirm-modal");
+    if (confirmModal && !confirmModal.dataset.bound) {
+      confirmModal.dataset.bound = "1";
+      confirmModal.addEventListener("click", (e) => {
+        if (
+          e.target === confirmModal ||
+          e.target.closest("#confirm-modal-close") ||
+          e.target.closest("#btn-confirm-cancel")
+        ) {
+          closeConfirmDialog(false);
+          return;
+        }
+        if (e.target.closest("#btn-confirm-accept")) {
+          closeConfirmDialog(true);
+        }
+      });
+    }
+
+    if (!document.body.dataset.studioModalKeyBound) {
+      document.body.dataset.studioModalKeyBound = "1";
+      document.addEventListener("keydown", (e) => {
+        const confirmEl = document.getElementById("studio-confirm-modal");
+        if (confirmEl && !confirmEl.hidden) {
+          if (e.key === "Escape") {
+            e.stopImmediatePropagation();
+            closeConfirmDialog(false);
+            return;
+          }
+          if (e.key === "Tab") {
+            const focusables = getFocusableElements(confirmEl);
+            if (!focusables.length) return;
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            if (e.shiftKey && document.activeElement === first) {
+              e.preventDefault();
+              last.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+              e.preventDefault();
+              first.focus();
+            }
+          }
+          return;
+        }
+
+        if (!studioUiState.activeModal) return;
+        const activeModalEl = document.getElementById(getStudioModalId(studioUiState.activeModal));
+        if (!activeModalEl || activeModalEl.hidden) return;
+
+        if (e.key === "Escape") {
+          e.stopImmediatePropagation();
+          closeStudioModal(true);
+          return;
+        }
+        if (e.key === "Tab") {
+          const focusables = getFocusableElements(activeModalEl);
+          if (!focusables.length) return;
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      });
+    }
+  }
+
+  function bindStudioFloatingPanels() {
+    const floatingGroups = document.getElementById("studio-floating-groups");
+    const floatingTabs = document.getElementById("studio-floating-tabs");
+
+    if (floatingGroups && !floatingGroups.dataset.bound) {
+      floatingGroups.dataset.bound = "1";
+      const groupsToggle = document.getElementById("studio-floating-groups-toggle");
+
+      if (groupsToggle) {
+        groupsToggle.addEventListener("click", () => {
+          const nextOpen = !floatingGroups.classList.contains("is-open");
+          closeFloatingStudioPopovers("studio-floating-groups");
+          floatingGroups.classList.toggle("is-open", nextOpen);
+          groupsToggle.setAttribute("aria-expanded", String(nextOpen));
+        });
+      }
+
+      floatingGroups.addEventListener("click", async (e) => {
+        const settingsBtn = e.target.closest("[data-settings-section]");
+        if (settingsBtn) {
+          const secKey = settingsBtn.getAttribute("data-settings-section");
+          const secMeta =
+            STUDIO_SETTINGS_SECTIONS.find((s) => s.key === secKey) || STUDIO_SETTINGS_SECTIONS[0];
+          closeFloatingStudioPopovers();
+          syncSettingsNavHighlight(secMeta.key);
+          const targetEl = document.getElementById(secMeta.targetId);
+          if (targetEl) {
+            targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+            targetEl.classList.add("is-jump-highlight");
+            global.setTimeout(() => {
+              targetEl.classList.remove("is-jump-highlight");
+            }, 1200);
+          }
+          return;
+        }
+
+        const groupBtn = e.target.closest("[data-group-tab]");
+        if (!groupBtn) return;
+        const nextGroup = groupBtn.getAttribute("data-group-tab");
+        if (nextGroup !== studioUiState.activeGroup) {
+          const ok = await confirmDiscardUnsavedChanges(["bio", "item"], "berpindah kelompok profil");
+          if (!ok) return;
+        }
+        closeFloatingStudioPopovers();
+        studioUiState.activeGroup = nextGroup;
         studioUiState.editingItemId = null;
         studioUiState.itemFilterQuery = "";
         studioUiState.forceEditorRender = true;
         renderStudioGroupTabs(APP().getState());
         renderStudioGroupEditor(APP().getState());
+      });
+    }
+
+    if (floatingTabs && !floatingTabs.dataset.bound) {
+      floatingTabs.dataset.bound = "1";
+      const tabsToggle = document.getElementById("studio-floating-tabs-toggle");
+
+      if (tabsToggle) {
+        tabsToggle.addEventListener("click", () => {
+          const nextOpen = !floatingTabs.classList.contains("is-open");
+          closeFloatingStudioPopovers("studio-floating-tabs");
+          floatingTabs.classList.toggle("is-open", nextOpen);
+          tabsToggle.setAttribute("aria-expanded", String(nextOpen));
+        });
+      }
+
+      floatingTabs.addEventListener("click", (e) => {
+        const tabBtn = e.target.closest("[data-studio-tab]");
+        if (!tabBtn) return;
+        setActiveStudioTab(tabBtn.getAttribute("data-studio-tab"));
+      });
+    }
+
+    if (!document.body.dataset.studioFloatingDocBound) {
+      document.body.dataset.studioFloatingDocBound = "1";
+      document.addEventListener("click", (e) => {
+        const fg = document.getElementById("studio-floating-groups");
+        const ft = document.getElementById("studio-floating-tabs");
+        if (fg && fg.classList.contains("is-open") && !fg.contains(e.target)) {
+          fg.classList.remove("is-open");
+          const t = document.getElementById("studio-floating-groups-toggle");
+          if (t) t.setAttribute("aria-expanded", "false");
+        }
+        if (ft && ft.classList.contains("is-open") && !ft.contains(e.target)) {
+          ft.classList.remove("is-open");
+          const t = document.getElementById("studio-floating-tabs-toggle");
+          if (t) t.setAttribute("aria-expanded", "false");
+        }
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        const confirmEl = document.getElementById("studio-confirm-modal");
+        if ((confirmEl && !confirmEl.hidden) || studioUiState.activeModal) return;
+        closeFloatingStudioPopovers();
+      });
+
+      let settingsScrollRaf = null;
+      global.addEventListener(
+        "scroll",
+        () => {
+          if (studioUiState.activeTab !== "settings") return;
+          if (settingsScrollRaf) return;
+          settingsScrollRaf = global.requestAnimationFrame(() => {
+            settingsScrollRaf = null;
+            if (studioUiState.activeTab !== "settings") return;
+            const thresholdY = 140;
+            let currentKey = STUDIO_SETTINGS_SECTIONS[0].key;
+            for (const sec of STUDIO_SETTINGS_SECTIONS) {
+              const el = document.getElementById(sec.targetId);
+              if (!el) continue;
+              const rect = el.getBoundingClientRect();
+              if (rect.top <= thresholdY) {
+                currentKey = sec.key;
+              }
+            }
+            if (currentKey !== studioUiState.activeSettingsSection) {
+              syncSettingsNavHighlight(currentKey);
+            }
+          });
+        },
+        { passive: true }
+      );
+    }
+  }
+
+  function bindStudioEvents() {
+    bindStudioModalEvents();
+    bindStudioFloatingPanels();
+
+    const studioRoot = document.getElementById("studio-app");
+    if (!studioRoot || studioRoot.dataset.bound) return;
+    studioRoot.dataset.bound = "1";
+
+    if (!global.__pgStudioBeforeUnloadBound) {
+      global.__pgStudioBeforeUnloadBound = true;
+      global.addEventListener("beforeunload", (e) => {
+        if (!hasAnyDirtyForm()) return;
+        persistActiveDraftNow();
+        e.preventDefault();
+        e.returnValue = "";
+      });
+    }
+
+    studioRoot.addEventListener("click", async (e) => {
+      if (e.target.closest("#btn-restore-form-draft")) {
+        applyRecoveredDraft();
+        return;
+      }
+
+      if (e.target.closest("#btn-dismiss-form-draft")) {
+        const ok = await openConfirmDialog({
+          title: "Abaikan Draf Sementara",
+          message: "Draf pemulihan form yang belum disimpan akan dihapus permanen. Lanjutkan?",
+          confirmLabel: "Ya, Abaikan Draf",
+          cancelLabel: "Batal",
+          isDanger: true,
+          triggerEl: e.target.closest("#btn-dismiss-form-draft")
+        });
+        if (!ok) return;
+        if (APP() && typeof APP().clearFormDraft === "function") {
+          APP().clearFormDraft();
+        }
+        studioUiState.draftBannerDismissedSession = false;
+        renderDraftRecoveryBanner();
+        showToast("Draf sementara diabaikan.");
+        return;
+      }
+
+      const syncBmBtn = e.target.closest("#btn-sync-active-bookmark");
+      if (syncBmBtn) {
+        if (!ensureLocalEditPermission("memperbarui bookmark")) return;
+        const bmId = syncBmBtn.getAttribute("data-sync-bm-id");
+        const editableBm = APP().getActiveEditableBookmark();
+        const targetId = bmId || (editableBm && editableBm.id);
+        if (!targetId) return;
+        const res = APP().replaceBookmark(targetId, editableBm ? editableBm.label : "");
+        if (res && res.ok) {
+          renderStudioBookmarksList();
+          setStudioFeedback(`Bookmark "${res.entry.label}" diperbarui dengan data terbaru.`);
+          showToast(`Bookmark "${res.entry.label}" berhasil diperbarui.`);
+        } else {
+          showToast((res && res.error) || "Gagal memperbarui bookmark.", true);
+        }
         return;
       }
 
@@ -3423,7 +5721,21 @@
         return;
       }
 
+      if (e.target.closest("#btn-open-add-item-modal")) {
+        openStudioItemModal(null, e.target.closest("#btn-open-add-item-modal"));
+        return;
+      }
+
       if (e.target.closest("#btn-clear-avatar")) {
+        const ok = await openConfirmDialog({
+          title: "Hapus Foto Profil",
+          message: "Foto profil / avatar akan dikosongkan. Perubahan permanen berlaku setelah Anda klik 'Simpan Biodata'.",
+          confirmLabel: "Ya, Hapus Foto",
+          cancelLabel: "Batal",
+          isDanger: true,
+          triggerEl: e.target.closest("#btn-clear-avatar")
+        });
+        if (!ok) return;
         const inp = document.querySelector('#studio-bio-form input[name="avatar"]');
         const thumb = document.getElementById("bio-avatar-thumb");
         if (inp) inp.value = "";
@@ -3431,11 +5743,21 @@
           thumb.removeAttribute("src");
           thumb.hidden = true;
         }
-        showToast("Foto dikosongkan. Klik 'Simpan Bio' untuk menerapkan.");
+        evaluateFormDirty("bio");
+        showToast("Foto dikosongkan. Klik 'Simpan Biodata' untuk menerapkan.");
         return;
       }
 
       if (e.target.closest("#btn-clear-signature")) {
+        const ok = await openConfirmDialog({
+          title: "Hapus Tanda Tangan",
+          message: "Gambar tanda tangan pada Biodata akan dikosongkan. Perubahan permanen berlaku setelah klik 'Simpan Biodata'.",
+          confirmLabel: "Ya, Hapus",
+          cancelLabel: "Batal",
+          isDanger: true,
+          triggerEl: e.target.closest("#btn-clear-signature")
+        });
+        if (!ok) return;
         const inp = document.querySelector('#studio-bio-form input[name="signature"]');
         const thumb = document.getElementById("bio-signature-thumb");
         if (inp) inp.value = "";
@@ -3443,20 +5765,8 @@
           thumb.removeAttribute("src");
           thumb.hidden = true;
         }
-        showToast("Tanda tangan dikosongkan. Klik 'Simpan Bio' untuk menerapkan.");
-        return;
-      }
-
-      if (e.target.closest("[data-clear-item-image]")) {
-        const card = e.target.closest(".media-input-card");
-        const inp = card ? card.querySelector('input[name="image"]') : null;
-        const thumb = card ? card.querySelector(".media-thumb-item") : null;
-        if (inp) inp.value = "";
-        if (thumb) {
-          thumb.removeAttribute("src");
-          thumb.hidden = true;
-        }
-        showToast("Foto dikosongkan. Klik simpan item untuk menerapkan.");
+        evaluateFormDirty("bio");
+        showToast("Tanda tangan dikosongkan. Klik 'Simpan Biodata' untuk menerapkan.");
         return;
       }
 
@@ -3484,6 +5794,7 @@
         insertTextAtCursor(bodyEl, token);
         syncCoverLetterDraftFromForm();
         renderCoverLetterFormAndPreview(APP().getState(), true);
+        evaluateFormDirty("coverLetter");
         return;
       }
 
@@ -3499,6 +5810,7 @@
           bodyEl.value = presetType === "en-pro" ? enPreset : idPreset;
           syncCoverLetterDraftFromForm();
           renderCoverLetterFormAndPreview(APP().getState(), true);
+          evaluateFormDirty("coverLetter");
           showToast("Preset isi surat diterapkan ke editor.");
         }
         return;
@@ -3514,6 +5826,7 @@
       if (e.target.closest("#btn-undo-autobackup")) {
         studioUiState.coverLetterDraft = null;
         studioUiState.forceEditorRender = true;
+        clearFormDirty(null, true);
         const restored = APP().restoreAutoBackup();
         if (restored) {
           setStudioFeedback("Auto-backup terakhir berhasil dipulihkan.");
@@ -3523,14 +5836,26 @@
       }
 
       if (e.target.closest("#btn-studio-reset-profile")) {
-        const confirmed = confirm(
-          "Auto-backup data lokal akan dibuat otomatis sebelum muat ulang.\n\nHapus perubahan lokal di browser dan muat ulang data langsung dari server (./profile.txt)?"
-        );
-        if (!confirmed) return;
+        const ok = await openConfirmDialog({
+          title: "Muat Ulang dari Server (profile.txt)",
+          message:
+            "Auto-backup data lokal akan dibuat otomatis sebelum muat ulang. Hapus perubahan lokal di browser dan muat ulang data langsung dari server (./profile.txt)?",
+          confirmLabel: "Ya, Muat Ulang",
+          cancelLabel: "Batal",
+          isDanger: true,
+          triggerEl: e.target.closest("#btn-studio-reset-profile")
+        });
+        if (!ok) return;
         studioUiState.editingItemId = null;
         studioUiState.itemFilterQuery = "";
         studioUiState.coverLetterDraft = null;
+        studioUiState.themeEditMode = false;
+        studioUiState.themeDraft = null;
+        studioUiState.privacyEditMode = false;
+        studioUiState.visibilityEditMode = false;
+        studioUiState.visibilityDraft = null;
         studioUiState.forceEditorRender = true;
+        clearFormDirty(null, true);
         const result = await APP().resetToDefaultProfileTxt();
         setStudioFeedback("Data lokal dihapus; profil dimuat ulang langsung dari server ./profile.txt (auto-backup tersedia).");
         showToast("Data dimuat ulang dari server ./profile.txt.");
@@ -3538,54 +5863,17 @@
         return;
       }
 
-      if (e.target.closest("#btn-save-bookmark")) {
-        if (!ensureLocalEditPermission("menyimpan bookmark")) return;
-        const inputEl = document.getElementById("bookmark-label-input");
-        const created = APP().saveBookmark(inputEl ? inputEl.value : "");
-        if (!created) {
-          setStudioFeedback("Gagal menyimpan bookmark.");
-          return;
-        }
-        if (inputEl) inputEl.value = "";
-        renderStudioBookmarksList();
-        setStudioFeedback(`Bookmark "${created.label}" tersimpan di perangkat ini.`);
-        return;
-      }
-
-      const applyBmBtn = e.target.closest("[data-apply-bookmark]");
-      if (applyBmBtn) {
-        if (!ensureLocalEditPermission("memuat bookmark")) return;
-        const bmId = applyBmBtn.getAttribute("data-apply-bookmark");
-        studioUiState.editingItemId = null;
-        studioUiState.coverLetterDraft = null;
-        studioUiState.forceEditorRender = true;
-        if (APP().applyBookmark(bmId)) {
-          setStudioFeedback("Snapshot bookmark berhasil dimuat ke state aktif.");
-        }
-        return;
-      }
-
-      const delBmBtn = e.target.closest("[data-delete-bookmark]");
-      if (delBmBtn) {
-        const bmId = delBmBtn.getAttribute("data-delete-bookmark");
-        APP().deleteBookmark(bmId);
-        renderStudioBookmarksList();
-        setStudioFeedback("Bookmark dihapus dari penyimpanan lokal.");
-        return;
-      }
-
       const editBtn = e.target.closest("[data-edit-item-id]");
       if (editBtn) {
-        studioUiState.editingItemId = editBtn.getAttribute("data-edit-item-id");
-        studioUiState.forceEditorRender = true;
-        renderStudioGroupEditor(APP().getState());
-        return;
-      }
-
-      if (e.target.closest("#btn-cancel-edit-item")) {
-        studioUiState.editingItemId = null;
-        studioUiState.forceEditorRender = true;
-        renderStudioGroupEditor(APP().getState());
+        const editId = editBtn.getAttribute("data-edit-item-id");
+        const state = APP().getState();
+        const items = Array.isArray(state.profile?.[studioUiState.activeGroup]?.items)
+          ? state.profile[studioUiState.activeGroup].items
+          : [];
+        const targetItem = items.find((it) => String(it.id) === String(editId)) || null;
+        if (targetItem) {
+          openStudioItemModal(targetItem, editBtn);
+        }
         return;
       }
 
@@ -3600,13 +5888,46 @@
         return;
       }
 
+      // Edit & Save Tema, Palet 4 Warna & Nuansa
+      if (e.target.closest("#btn-edit-theme")) {
+        if (!ensureLocalEditPermission("mengedit tema & warna")) return;
+        studioUiState.themeEditMode = true;
+        studioUiState.themeDraft = APP().normalizeTheme(APP().getState()?.settings?.theme);
+        renderStudioSettingsTable(APP().getState());
+        refreshIcons(document.getElementById("studio-theme-card"));
+        return;
+      }
+
+      if (e.target.closest("#btn-cancel-theme")) {
+        studioUiState.themeEditMode = false;
+        studioUiState.themeDraft = null;
+        const curState = APP().getState();
+        applyThemeToDocument(curState);
+        renderStudioSettingsTable(curState);
+        refreshIcons(document.getElementById("studio-theme-card"));
+        showToast("Perubahan tema dibatalkan.");
+        return;
+      }
+
+      if (e.target.closest("#btn-save-theme")) {
+        if (!ensureLocalEditPermission("menyimpan tema & warna")) return;
+        const savedTheme = APP().normalizeTheme(studioUiState.themeDraft || APP().getState()?.settings?.theme);
+        studioUiState.themeEditMode = false;
+        studioUiState.themeDraft = null;
+        APP().updateThemeSettings(savedTheme);
+        setStudioFeedback("Tema, palet 4 warna & nuansa halaman berhasil disimpan.");
+        showToast("Pengaturan tema disimpan.");
+        return;
+      }
+
       const paletteBtn = e.target.closest("[data-theme-palette]");
       if (paletteBtn) {
-        if (!ensureLocalEditPermission("mengubah palet warna")) return;
+        if (!studioUiState.themeEditMode) return;
         const paletteKey = paletteBtn.getAttribute("data-theme-palette");
         const found = (APP().THEME_PALETTE_PRESETS || []).find((p) => p.key === paletteKey);
         if (found) {
-          APP().updateThemeSettings({
+          studioUiState.themeDraft = APP().normalizeTheme({
+            ...(studioUiState.themeDraft || APP().getState()?.settings?.theme || {}),
             palettePreset: found.key,
             colorMode: found.colorMode,
             accentColor: found.accentColor,
@@ -3614,14 +5935,16 @@
             tertiaryColor: found.tertiaryColor,
             quaternaryColor: found.quaternaryColor
           });
-          setStudioFeedback(`Palet "${found.label}" diterapkan dan tersimpan.`);
+          applyThemeToDocument({ settings: { theme: studioUiState.themeDraft } });
+          renderStudioSettingsTable(APP().getState());
+          showToast(`Pratinjau palet "${found.label}". Klik 'Simpan Tema' untuk menyimpan.`);
         }
         return;
       }
 
       if (e.target.closest("#btn-reset-theme")) {
-        if (!ensureLocalEditPermission("mereset tema")) return;
-        APP().updateThemeSettings({
+        if (!studioUiState.themeEditMode) return;
+        studioUiState.themeDraft = APP().normalizeTheme({
           accentPreset: "cobalt",
           palettePreset: "harmony",
           colorMode: "multi",
@@ -3631,7 +5954,71 @@
           quaternaryColor: "#b45309",
           surfaceTone: "cool"
         });
-        setStudioFeedback("Tema dikembalikan ke Harmoni 4 Warna (Default).");
+        applyThemeToDocument({ settings: { theme: studioUiState.themeDraft } });
+        renderStudioSettingsTable(APP().getState());
+        showToast("Tema dikembalikan ke default di mode edit. Klik 'Simpan Tema' untuk menerapkan.");
+        return;
+      }
+
+      // Edit & Save Privasi Mesin Pencari
+      if (e.target.closest("#btn-edit-privacy")) {
+        if (!ensureLocalEditPermission("mengedit privasi mesin pencari")) return;
+        studioUiState.privacyEditMode = true;
+        studioUiState.privacyDraft = Boolean(APP().getState()?.settings?.noindex);
+        renderStudioSettingsTable(APP().getState());
+        refreshIcons(document.getElementById("studio-privacy-card"));
+        return;
+      }
+
+      if (e.target.closest("#btn-cancel-privacy")) {
+        studioUiState.privacyEditMode = false;
+        studioUiState.privacyDraft = Boolean(APP().getState()?.settings?.noindex);
+        renderStudioSettingsTable(APP().getState());
+        refreshIcons(document.getElementById("studio-privacy-card"));
+        showToast("Perubahan privasi dibatalkan.");
+        return;
+      }
+
+      if (e.target.closest("#btn-save-privacy")) {
+        if (!ensureLocalEditPermission("menyimpan privasi mesin pencari")) return;
+        const val = Boolean(studioUiState.privacyDraft);
+        studioUiState.privacyEditMode = false;
+        APP().updateOwnerSettings({ noindex: val });
+        setStudioFeedback("Pengaturan privasi mesin pencari disimpan.");
+        showToast("Pengaturan privasi disimpan.");
+        return;
+      }
+
+      // Edit & Save Visibilitas Kolom Biodata
+      if (e.target.closest("#btn-edit-visibility")) {
+        if (!ensureLocalEditPermission("mengedit visibilitas biodata")) return;
+        const rows = APP().getState()?.settings?.biodataVisibility || [];
+        studioUiState.visibilityEditMode = true;
+        studioUiState.visibilityDraft = rows.map((r) => ({ ...r }));
+        renderStudioSettingsTable(APP().getState());
+        refreshIcons(document.getElementById("studio-visibility-card"));
+        return;
+      }
+
+      if (e.target.closest("#btn-cancel-visibility")) {
+        studioUiState.visibilityEditMode = false;
+        studioUiState.visibilityDraft = null;
+        renderStudioSettingsTable(APP().getState());
+        refreshIcons(document.getElementById("studio-visibility-card"));
+        showToast("Perubahan visibilitas biodata dibatalkan.");
+        return;
+      }
+
+      if (e.target.closest("#btn-save-visibility")) {
+        if (!ensureLocalEditPermission("menyimpan visibilitas biodata")) return;
+        const draftRows = Array.isArray(studioUiState.visibilityDraft)
+          ? studioUiState.visibilityDraft.map((r) => ({ ...r }))
+          : [];
+        studioUiState.visibilityEditMode = false;
+        studioUiState.visibilityDraft = null;
+        APP().updateAllBiodataVisibility(draftRows);
+        setStudioFeedback("Visibilitas kolom biodata berhasil disimpan.");
+        showToast("Visibilitas biodata disimpan.");
         return;
       }
 
@@ -3639,36 +6026,31 @@
       if (delBtn) {
         if (!ensureLocalEditPermission("menghapus item")) return;
         const id = delBtn.getAttribute("data-delete-item-id");
+        const curState = APP().getState();
+        const groupKey = studioUiState.activeGroup;
+        const items = Array.isArray(curState.profile?.[groupKey]?.items) ? curState.profile[groupKey].items : [];
+        const targetItem = items.find((it) => String(it.id) === String(id));
+        const itemLabel = targetItem ? getItemTitlePreview(groupKey, targetItem) : "";
+        const ok = await openConfirmDialog({
+          title: `Hapus Item ${APP().SECTION_META[groupKey]?.title || ""}`.trim(),
+          message: "Item ini akan dihapus dari daftar profil aktif Anda.",
+          targetLabel: itemLabel,
+          confirmLabel: "Ya, Hapus Item",
+          cancelLabel: "Batal",
+          isDanger: true,
+          triggerEl: delBtn
+        });
+        if (!ok) return;
         if (String(studioUiState.editingItemId) === String(id)) {
           studioUiState.editingItemId = null;
         }
         studioUiState.forceEditorRender = true;
-        APP().removeSectionItem(studioUiState.activeGroup, id);
+        APP().removeSectionItem(groupKey, id);
         setStudioFeedback("Item dihapus.");
       }
     });
 
-    // Navigasi keyboard panah kiri/kanan pada tab utama Studio
-    const tabListEl = document.querySelector(".studio-main-tabs");
-    if (tabListEl && !tabListEl.dataset.keyBound) {
-      tabListEl.dataset.keyBound = "1";
-      tabListEl.addEventListener("keydown", (e) => {
-        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-        const tabs = Array.from(tabListEl.querySelectorAll('[role="tab"]'));
-        const curIdx = tabs.indexOf(document.activeElement);
-        if (curIdx === -1) return;
-        e.preventDefault();
-        const nextIdx =
-          e.key === "ArrowRight"
-            ? (curIdx + 1) % tabs.length
-            : (curIdx - 1 + tabs.length) % tabs.length;
-        const nextTab = tabs[nextIdx];
-        nextTab.focus();
-        setActiveStudioTab(nextTab.getAttribute("data-studio-tab"));
-      });
-    }
-
-    // Pratinjau Cover Letter real-time + simpan draft lokal
+    // Pratinjau Cover Letter real-time + simpan draft lokal + sync warna & hex
     studioRoot.addEventListener("input", (e) => {
       if (e.target && e.target.id === "studio-item-filter-input") {
         studioUiState.itemFilterQuery = e.target.value || "";
@@ -3700,6 +6082,7 @@
             thumb.hidden = true;
           }
         }
+        markFormDirty("item");
         return;
       }
       if (e.target && (e.target.name === "avatar" || e.target.name === "signature") && e.target.closest("#studio-bio-form")) {
@@ -3715,22 +6098,53 @@
             thumb.hidden = true;
           }
         }
+        evaluateFormDirty("bio");
         return;
       }
+      if (e.target && e.target.closest("#studio-bio-form")) {
+        if (e.target.name === "fullName" || e.target.name === "titlePrefix" || e.target.name === "titleSuffix") {
+          updateBioTitleLivePreview();
+        }
+        evaluateFormDirty("bio");
+        return;
+      }
+
       const slotName = e.target && e.target.getAttribute ? e.target.getAttribute("data-theme-slot") : "";
-      if (slotName) {
+      if (slotName && studioUiState.themeEditMode) {
         const slotIdx = e.target.id.replace("studio-theme-slot-", "");
-        const hexEl = document.getElementById(`studio-theme-hex-${slotIdx}`);
-        if (hexEl) hexEl.textContent = e.target.value;
-        const draftTheme = APP().normalizeTheme({
-          ...(APP().getState()?.settings?.theme || {}),
-          [slotName]: e.target.value
-        });
-        renderThemeLivePreview(draftTheme);
+        const hexInput = document.getElementById(`studio-theme-hex-input-${slotIdx}`);
+        if (hexInput) hexInput.value = e.target.value;
+
+        const baseTheme = studioUiState.themeDraft || APP().getState()?.settings?.theme || {};
+        const patch = { palettePreset: "custom", [slotName]: e.target.value };
+        if (slotName === "accentColor") patch.accentPreset = "custom";
+        studioUiState.themeDraft = APP().normalizeTheme({ ...baseTheme, ...patch });
+        applyThemeToDocument({ settings: { theme: studioUiState.themeDraft } });
+        renderThemeLivePreview(studioUiState.themeDraft);
         return;
       }
+
+      const hexSlotName = e.target && e.target.getAttribute ? e.target.getAttribute("data-theme-hex-slot") : "";
+      if (hexSlotName && studioUiState.themeEditMode) {
+        const normalizedHex = normalizeEditableHexColor(e.target.value);
+        if (normalizedHex) {
+          const slotIdx = e.target.id.replace("studio-theme-hex-input-", "");
+          const colorInput = document.getElementById(`studio-theme-slot-${slotIdx}`);
+          if (colorInput) colorInput.value = normalizedHex;
+
+          const baseTheme = studioUiState.themeDraft || APP().getState()?.settings?.theme || {};
+          const patch = { palettePreset: "custom", [hexSlotName]: normalizedHex };
+          if (hexSlotName === "accentColor") patch.accentPreset = "custom";
+          studioUiState.themeDraft = APP().normalizeTheme({ ...baseTheme, ...patch });
+          applyThemeToDocument({ settings: { theme: studioUiState.themeDraft } });
+          renderThemeLivePreview(studioUiState.themeDraft);
+        }
+        return;
+      }
+
       if (e.target && e.target.closest("#cover-letter-form")) {
         syncCoverLetterDraftFromForm();
+        evaluateFormDirty("coverLetter");
         if (clDebounceTimer) clearTimeout(clDebounceTimer);
         clDebounceTimer = setTimeout(() => {
           renderCoverLetterFormAndPreview(APP().getState(), true);
@@ -3739,28 +6153,6 @@
     });
 
     studioRoot.addEventListener("change", async (e) => {
-      if (e.target && e.target.hasAttribute("data-item-image-file")) {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const card = e.target.closest(".media-input-card");
-        try {
-          const dataUrl = await APP().compressImageFileToDataUrl(file, { maxSize: 720, quality: 0.82 });
-          const inp = card ? card.querySelector('input[name="image"]') : null;
-          const thumb = card ? card.querySelector(".media-thumb-item") : null;
-          if (inp) inp.value = dataUrl;
-          if (thumb) {
-            thumb.src = dataUrl;
-            thumb.hidden = false;
-          }
-          showToast("Foto dikompresi & siap disimpan. Klik simpan item.");
-        } catch (err) {
-          showToast(err.message, true);
-        } finally {
-          e.target.value = "";
-        }
-        return;
-      }
-
       if (e.target && e.target.id === "bio-avatar-file-input") {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
@@ -3773,7 +6165,8 @@
             thumb.src = dataUrl;
             thumb.hidden = false;
           }
-          showToast("Foto dikompresi & siap disimpan. Klik 'Simpan Bio'.");
+          evaluateFormDirty("bio");
+          showToast("Foto dikompresi & siap disimpan. Klik 'Simpan Biodata'.");
         } catch (err) {
           showToast(err.message, true);
         } finally {
@@ -3794,7 +6187,8 @@
             thumb.src = dataUrl;
             thumb.hidden = false;
           }
-          showToast("Tanda tangan dikompresi & siap disimpan. Klik 'Simpan Bio'.");
+          evaluateFormDirty("bio");
+          showToast("Tanda tangan dikompresi & siap disimpan. Klik 'Simpan Biodata'.");
         } catch (err) {
           showToast(err.message, true);
         } finally {
@@ -3803,14 +6197,11 @@
         return;
       }
 
-      if (e.target && e.target.id === "studio-mobile-group-select") {
-        studioUiState.activeGroup = e.target.value;
-        studioUiState.editingItemId = null;
-        studioUiState.itemFilterQuery = "";
-        studioUiState.forceEditorRender = true;
-        renderStudioGroupTabs(APP().getState());
-        renderStudioGroupEditor(APP().getState());
-        return;
+      if (e.target && e.target.closest("#studio-bio-form")) {
+        if (e.target.name === "fullName" || e.target.name === "titlePrefix" || e.target.name === "titleSuffix") {
+          updateBioTitleLivePreview();
+        }
+        evaluateFormDirty("bio");
       }
 
       if (e.target && e.target.id === "studio-items-per-page") {
@@ -3820,57 +6211,89 @@
         return;
       }
 
-      if (e.target && e.target.id === "studio-document-lang") {
-        if (!ensureLocalEditPermission("mengubah bahasa dokumen")) return;
-        APP().updateOwnerSettings({ documentLang: e.target.value });
-        setStudioFeedback("Bahasa dokumen Resume & Cover Letter diperbarui.");
-        return;
-      }
-
       if (e.target && e.target.id === "studio-theme-color-mode") {
-        if (!ensureLocalEditPermission("mengubah mode warna bagian")) return;
-        APP().updateThemeSettings({ colorMode: e.target.value === "single" ? "single" : "multi" });
-        setStudioFeedback("Mode warna bagian profil diperbarui.");
+        if (!studioUiState.themeEditMode) return;
+        const baseTheme = studioUiState.themeDraft || APP().getState()?.settings?.theme || {};
+        studioUiState.themeDraft = APP().normalizeTheme({
+          ...baseTheme,
+          colorMode: e.target.value === "single" ? "single" : "multi"
+        });
+        applyThemeToDocument({ settings: { theme: studioUiState.themeDraft } });
+        renderStudioSettingsTable(APP().getState());
         return;
       }
 
       const changedSlot = e.target && e.target.getAttribute ? e.target.getAttribute("data-theme-slot") : "";
       if (changedSlot) {
-        if (!ensureLocalEditPermission("mengubah warna bagian")) return;
-        const patch = { palettePreset: "custom" };
-        patch[changedSlot] = e.target.value;
-        if (changedSlot === "accentColor") {
-          patch.accentPreset = "custom";
+        if (!studioUiState.themeEditMode) return;
+        const baseTheme = studioUiState.themeDraft || APP().getState()?.settings?.theme || {};
+        const patch = { palettePreset: "custom", [changedSlot]: e.target.value };
+        if (changedSlot === "accentColor") patch.accentPreset = "custom";
+        studioUiState.themeDraft = APP().normalizeTheme({ ...baseTheme, ...patch });
+        applyThemeToDocument({ settings: { theme: studioUiState.themeDraft } });
+        syncThemeInputsFromThemeObj(studioUiState.themeDraft);
+        return;
+      }
+
+      const changedHexSlot = e.target && e.target.getAttribute ? e.target.getAttribute("data-theme-hex-slot") : "";
+      if (changedHexSlot) {
+        if (!studioUiState.themeEditMode) return;
+        const normalizedHex = normalizeEditableHexColor(e.target.value);
+        const baseTheme = studioUiState.themeDraft || APP().getState()?.settings?.theme || {};
+        if (!normalizedHex) {
+          e.target.value = baseTheme[changedHexSlot] || "#1d4ed8";
+          showToast("Format kode hex tidak valid (gunakan format #RRGGBB).", true);
+          return;
         }
-        APP().updateThemeSettings(patch);
-        setStudioFeedback("Komposisi warna profil diperbarui.");
+        e.target.value = normalizedHex;
+        const patch = { palettePreset: "custom", [changedHexSlot]: normalizedHex };
+        if (changedHexSlot === "accentColor") patch.accentPreset = "custom";
+        studioUiState.themeDraft = APP().normalizeTheme({ ...baseTheme, ...patch });
+        applyThemeToDocument({ settings: { theme: studioUiState.themeDraft } });
+        syncThemeInputsFromThemeObj(studioUiState.themeDraft);
         return;
       }
 
       if (e.target && e.target.id === "studio-theme-surface-tone") {
-        if (!ensureLocalEditPermission("mengubah nuansa latar")) return;
-        APP().updateThemeSettings({ surfaceTone: e.target.value });
-        setStudioFeedback("Nuansa latar halaman profil diperbarui.");
+        if (!studioUiState.themeEditMode) return;
+        const baseTheme = studioUiState.themeDraft || APP().getState()?.settings?.theme || {};
+        studioUiState.themeDraft = APP().normalizeTheme({
+          ...baseTheme,
+          surfaceTone: e.target.value
+        });
+        applyThemeToDocument({ settings: { theme: studioUiState.themeDraft } });
+        renderStudioSettingsTable(APP().getState());
         return;
       }
 
       if (e.target && e.target.id === "studio-noindex-toggle") {
-        if (!ensureLocalEditPermission("mengubah pengaturan robots")) return;
-        APP().updateOwnerSettings({ noindex: e.target.checked });
-        setStudioFeedback("Pengaturan noindex diperbarui.");
+        if (!studioUiState.privacyEditMode) {
+          e.target.checked = Boolean(APP().getState()?.settings?.noindex);
+          return;
+        }
+        studioUiState.privacyDraft = Boolean(e.target.checked);
+        const privacyStatusPill = document.getElementById("studio-privacy-status-pill");
+        if (privacyStatusPill) {
+          privacyStatusPill.textContent = studioUiState.privacyDraft
+            ? "Disembunyikan (noindex)"
+            : "Terindex Publik";
+          privacyStatusPill.classList.toggle("is-private", studioUiState.privacyDraft);
+          privacyStatusPill.classList.toggle("is-public", !studioUiState.privacyDraft);
+        }
         return;
       }
 
       const visCheckbox = e.target.closest("[data-vis-key]");
       if (visCheckbox) {
-        if (!ensureLocalEditPermission("mengubah visibilitas biodata")) {
+        if (!studioUiState.visibilityEditMode || !Array.isArray(studioUiState.visibilityDraft)) {
           visCheckbox.checked = !visCheckbox.checked;
           return;
         }
         const key = visCheckbox.getAttribute("data-vis-key");
         const target = visCheckbox.getAttribute("data-vis-target");
-        APP().updateBiodataVisibility(key, target, visCheckbox.checked);
-        setStudioFeedback("Visibilitas biodata diperbarui.");
+        studioUiState.visibilityDraft = studioUiState.visibilityDraft.map((row) =>
+          row.key === key ? { ...row, [target]: Boolean(visCheckbox.checked) } : row
+        );
         return;
       }
 
@@ -3887,6 +6310,30 @@
         document.querySelectorAll("[data-formal-only]").forEach((el) => {
           el.style.display = isInformal ? "none" : "";
         });
+      }
+
+      if (e.target && e.target.id === "resume-lang-select") {
+        const nextLang = e.target.value === "en" ? "en" : "id";
+        studioUiState.resumeLang = nextLang;
+        if (APP().getSourceType() !== "url") {
+          APP().updateOwnerSettings({ resumeLang: nextLang });
+          setStudioFeedback(`Bahasa Resume diubah ke ${nextLang === "en" ? "English" : "Bahasa Indonesia"}.`);
+        } else {
+          renderResumePreview(APP().getState());
+        }
+        return;
+      }
+
+      if (e.target && e.target.id === "cover-letter-lang-select") {
+        const nextLang = e.target.value === "en" ? "en" : "id";
+        studioUiState.coverLetterLang = nextLang;
+        if (APP().getSourceType() !== "url") {
+          APP().updateOwnerSettings({ coverLetterLang: nextLang });
+          setStudioFeedback(`Bahasa Cover Letter diubah ke ${nextLang === "en" ? "English" : "Bahasa Indonesia"}.`);
+        } else {
+          renderCoverLetterFormAndPreview(APP().getState(), true);
+        }
+        return;
       }
 
       if (e.target && e.target.id === "resume-template-select") {
@@ -3915,6 +6362,7 @@
 
       if (e.target && e.target.closest("#cover-letter-form")) {
         syncCoverLetterDraftFromForm();
+        evaluateFormDirty("coverLetter");
         renderCoverLetterFormAndPreview(APP().getState(), true);
       }
     });
@@ -3924,13 +6372,29 @@
         e.preventDefault();
         if (!ensureLocalEditPermission("menyimpan Bio")) return;
         const fd = new FormData(e.target);
+        const titlePrefix = String(fd.get("titlePrefix") || "").trim();
+        const titleSuffix = String(fd.get("titleSuffix") || "").trim();
+        const titles = [];
+        if (titlePrefix) {
+          titles.push({ id: "ttl-prefix", title: titlePrefix, position: "prefix", visible: true });
+        }
+        if (titleSuffix) {
+          titles.push({ id: "ttl-suffix", title: titleSuffix, position: "suffix", visible: true });
+        }
+        const legacyTitle = [titlePrefix, titleSuffix].filter(Boolean).join(", ");
+        const legacyPos = titlePrefix && !titleSuffix ? "prefix" : "suffix";
+
+        clearFormDirty("bio", true);
         studioUiState.forceEditorRender = true;
         APP().updateBio({
           avatar: fd.get("avatar") || "",
           fullName: fd.get("fullName") || "",
           nickName: fd.get("nickName") || "",
-          professionalTitle: fd.get("professionalTitle") || "",
-          titlePosition: fd.get("titlePosition") || "suffix",
+          titlePrefix,
+          titleSuffix,
+          professionalTitles: titles,
+          professionalTitle: legacyTitle,
+          titlePosition: legacyPos,
           headline: fd.get("headline") || "",
           summary: fd.get("summary") || "",
           cityOfBirth: fd.get("cityOfBirth") || "",
@@ -3944,54 +6408,14 @@
           weightKg: fd.get("weightKg") || "",
           phone: fd.get("phone") || "",
           email: fd.get("email") || "",
-          lastEducation: fd.get("lastEducation") || "",
           address: fd.get("address") || "",
           whatsappEnabled: fd.get("whatsappEnabled") === "on",
           whatsappNumber: fd.get("whatsappNumber") || "",
           whatsappMessage: fd.get("whatsappMessage") || "",
           signature: fd.get("signature") || ""
         });
-        setStudioFeedback("Bio & pengaturan WhatsApp tersimpan di perangkat ini.");
-        showToast("Bio berhasil disimpan.");
-        return;
-      }
-
-      if (e.target && (e.target.id === "studio-add-item-form" || e.target.id === "studio-edit-item-form")) {
-        e.preventDefault();
-        const isEditForm = e.target.id === "studio-edit-item-form";
-        if (!ensureLocalEditPermission(isEditForm ? "mengedit item" : "menambah item")) return;
-
-        const fd = new FormData(e.target);
-        const groupKey = studioUiState.activeGroup;
-        const payload = {};
-        fd.forEach((val, key) => {
-          payload[key] = typeof val === "string" ? val.trim() : val;
-        });
-        if (groupKey === "experience") {
-          payload.isCurrent = fd.get("isCurrent") === "on";
-        }
-        if (groupKey === "project" && typeof payload.techStack === "string") {
-          payload.techStack = payload.techStack
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean);
-        }
-
-        // Fix: paksa render ulang editor walaupun Enter ditekan saat fokus masih di input
-        studioUiState.forceEditorRender = true;
-        if (document.activeElement && typeof document.activeElement.blur === "function") {
-          document.activeElement.blur();
-        }
-
-        if (isEditForm) {
-          const itemId = e.target.getAttribute("data-editing-id");
-          studioUiState.editingItemId = null;
-          APP().updateSectionItem(groupKey, itemId, payload);
-          setStudioFeedback("Perubahan item tersimpan.");
-        } else {
-          APP().addSectionItem(groupKey, payload);
-          setStudioFeedback("Item baru ditambahkan dan tersimpan.");
-        }
+        setStudioFeedback("Biodata & pengaturan WhatsApp tersimpan di ruang kerja aktif browser.");
+        showToast("Biodata berhasil disimpan.");
         return;
       }
 
@@ -4000,6 +6424,7 @@
         if (!ensureLocalEditPermission("menyimpan Cover Letter")) return;
         const fd = new FormData(e.target);
         studioUiState.coverLetterDraft = null;
+        clearFormDirty("coverLetter", true);
         APP().updateCoverLetter({
           recipient: fd.get("recipient") || "",
           company: fd.get("company") || "",
@@ -4009,93 +6434,11 @@
           includeSignature: fd.get("includeSignature") === "on",
           body: fd.get("body") || ""
         });
-        setStudioFeedback("Cover Letter tersimpan.");
+        captureFormBaseline("coverLetter");
+        setStudioFeedback("Cover Letter tersimpan di ruang kerja aktif browser.");
         showToast("Cover Letter berhasil disimpan.");
       }
     });
-
-    const btnExport = document.getElementById("btn-export-txt");
-    if (btnExport) {
-      btnExport.addEventListener("click", () => {
-        const modeSelect = document.getElementById("export-privacy-mode");
-        const publicOnly = modeSelect ? modeSelect.value === "public" : true;
-        const filename = publicOnly ? "profile-public.txt" : "profile-backup-full.txt";
-        APP().exportTxt(APP().getState(), filename, { publicOnly });
-        setStudioFeedback(
-          publicOnly
-            ? "File profile-public.txt diunduh (field tersembunyi dibuang)."
-            : "File backup lengkap profile-backup-full.txt diunduh."
-        );
-      });
-    }
-
-    const btnExportGithub = document.getElementById("btn-export-github-profile");
-    if (btnExportGithub) {
-      btnExportGithub.addEventListener("click", () => {
-        APP().exportTxt(APP().getState(), "profile.txt", { publicOnly: true });
-        setStudioFeedback("File profile.txt (versi publik aman) diunduh untuk di-upload ke GitHub Pages.");
-        showToast("profile.txt publik diunduh.");
-      });
-    }
-
-    const inputImport = document.getElementById("input-import-txt");
-    if (inputImport) {
-      inputImport.addEventListener("change", async (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        try {
-          studioUiState.editingItemId = null;
-          studioUiState.coverLetterDraft = null;
-          studioUiState.forceEditorRender = true;
-          await APP().importTxt(file);
-          setStudioFeedback(`Data berhasil di-restore dari ${file.name} (auto-backup tersedia).`);
-        } catch (err) {
-          showToast(err.message, true);
-        } finally {
-          e.target.value = "";
-        }
-      });
-    }
-
-    const btnShare = document.getElementById("btn-generate-share-link");
-    const shareOutput = document.getElementById("share-link-output");
-    const shareMeta = document.getElementById("share-link-meta");
-    if (btnShare) {
-      btnShare.addEventListener("click", () => {
-        try {
-          const modeSelect = document.getElementById("export-privacy-mode");
-          const stripBase64El = document.getElementById("share-strip-base64");
-          const publicOnly = modeSelect ? modeSelect.value === "public" : true;
-          const stripBase64Images = stripBase64El ? stripBase64El.checked : true;
-
-          const result = APP().generateShareLink(APP().getState(), "index.html", {
-            publicOnly,
-            stripBase64Images,
-            useHash: true
-          });
-
-          if (shareOutput) {
-            shareOutput.value = result.url;
-            shareOutput.select();
-          }
-
-          if (shareMeta) {
-            const lenNote = `Panjang tautan: ${result.length} karakter`;
-            const warnNote = result.isLong
-              ? ` • Peringatan: melebihi ${result.maxRecommendedLength} karakter, berisiko terpotong di beberapa aplikasi.`
-              : " • Ukuran aman untuk dibagikan.";
-            shareMeta.textContent = lenNote + warnNote;
-          }
-
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(result.url).catch(() => {});
-          }
-          setStudioFeedback("Shareable link (#data=...) dibuat dan disalin ke clipboard.");
-        } catch (err) {
-          showToast(err.message, true);
-        }
-      });
-    }
 
     const btnPrint = document.getElementById("btn-print-pdf");
     if (btnPrint) {
@@ -4128,9 +6471,10 @@
     renderStudioGroupEditor(state);
     renderStudioBookmarksList();
     renderPrivacyHint(state);
+    refreshLiveShareLink(state);
     renderResumePreview(state);
     renderCoverLetterFormAndPreview(state, true);
-    refreshIcons(document.getElementById("studio-app") || document);
+    refreshIcons(document);
   }
 
   // =========================================================================
@@ -4141,8 +6485,11 @@
     const sig = JSON.stringify({
       updatedAt: state?.meta?.updatedAt,
       source: APP() ? APP().getSourceType() : "",
+      sourceOrigin: state?.meta?.sourceOrigin,
       noindex: state?.settings?.noindex,
       lang: state?.settings?.documentLang,
+      resumeLang: state?.settings?.resumeLang,
+      coverLetterLang: state?.settings?.coverLetterLang,
       resumeTemplate: state?.settings?.resumeTemplate,
       coverLetterTemplate: state?.settings?.coverLetterTemplate,
       theme: state?.settings?.theme
@@ -4151,7 +6498,11 @@
       return;
     }
     lastRenderedSignature = sig;
-    applyThemeToDocument(state);
+    if (studioUiState.themeEditMode && studioUiState.themeDraft) {
+      applyThemeToDocument({ settings: { theme: studioUiState.themeDraft } });
+    } else {
+      applyThemeToDocument(state);
+    }
 
     const pageType = document.body.getAttribute("data-page");
     if (pageType === "studio" || document.getElementById("studio-app")) {

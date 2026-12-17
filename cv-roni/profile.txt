@@ -1,12 +1,14 @@
 {
   "meta": {
-    "schemaVersion": "1.7",
+    "schemaVersion": "1.8",
     "updatedAt": "2026-12-16T19:23:00+08:00"
   },
   "settings": {
     "itemsPerPage": 7,
     "noindex": false,
     "documentLang": "id",
+    "resumeLang": "id",
+    "coverLetterLang": "id",
     "resumeTemplate": "clean-modern",
     "coverLetterTemplate": "formal-standard",
     "theme": {
@@ -23,7 +25,6 @@
       { "key": "avatar", "label": "Profile Photo / Avatar", "profileResume": true, "coverLetter": false },
       { "key": "fullName", "label": "Full Name", "profileResume": true, "coverLetter": true },
       { "key": "nickName", "label": "Nick Name", "profileResume": false, "coverLetter": false },
-      { "key": "professionalTitle", "label": "Professional Title", "profileResume": true, "coverLetter": true },
       { "key": "cityOfBirth", "label": "City of Birth", "profileResume": true, "coverLetter": true },
       { "key": "placeOfBirth", "label": "Place of Birth", "profileResume": false, "coverLetter": false },
       { "key": "dateOfBirth", "label": "Date of Birth", "profileResume": true, "coverLetter": true },
@@ -34,8 +35,7 @@
       { "key": "maritalStatus", "label": "Marital Status", "profileResume": false, "coverLetter": false },
       { "key": "nationality", "label": "Nationality", "profileResume": true, "coverLetter": true },
       { "key": "heightWeight", "label": "Height / Weight (cm / kg)", "profileResume": false, "coverLetter": false },
-      { "key": "email", "label": "Email", "profileResume": true, "coverLetter": true },
-      { "key": "lastEducation", "label": "Last Education", "profileResume": true, "coverLetter": true }
+      { "key": "email", "label": "Email", "profileResume": true, "coverLetter": true }
     ]
   },
   "profile": {
@@ -45,8 +45,13 @@
         "avatar": "",
         "fullName": "Nama Lengkap Anda",
         "nickName": "Panggilan",
+        "titlePrefix": "",
+        "titleSuffix": "S.Kom.",
         "professionalTitle": "S.Kom.",
         "titlePosition": "suffix",
+        "professionalTitles": [
+          { "id": "ttl-1", "title": "S.Kom.", "position": "suffix", "visible": true }
+        ],
         "headline": "Frontend Web Developer & UI Enthusiast",
         "summary": "Pengembang web yang berfokus pada antarmuka responsif, arsitektur ringan berbasis client-side, dan pengalaman pengguna yang bersih.",
         "cityOfBirth": "Banjarbaru",
@@ -114,13 +119,15 @@
           "id": "skl-1",
           "name": "HTML5, CSS3 & Vanilla JavaScript",
           "category": "Hard Skill",
-          "level": "Advanced"
+          "level": "Expert",
+          "percentage": 90
         },
         {
           "id": "skl-2",
           "name": "Komunikasi & Kolaborasi Tim",
           "category": "Soft Skill",
-          "level": "Advanced"
+          "level": "Advanced",
+          "percentage": 82
         }
       ]
     },
@@ -196,9 +203,13 @@
         {
           "id": "lng-2",
           "language": "English",
-          "proficiency": "Professional Working Proficiency",
+          "proficiency": "Upper-Intermediate (B2)",
           "testName": "TOEFL ITP",
-          "testScore": "565"
+          "testScore": "565",
+          "speaking": 78,
+          "listening": 84,
+          "reading": 88,
+          "writing": 80
         }
       ]
     },

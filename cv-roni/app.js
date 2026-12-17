@@ -1,7 +1,8 @@
 /**
  * app.js - State & Data Engine
  * Mengelola state aplikasi, data precedence (#data= / ?data= -> localStorage -> ./profile.txt),
- * Bookmark/Snapshot lokal, Auto-backup sebelum Reset, Ekspor Publik vs Lengkap,
+ * pelacakan asal sumber data (sourceOrigin), Bookmark/Snapshot lokal (maks. 7),
+ * Auto-backup sebelum Reset/Import, Ekspor Publik vs Lengkap,
  * Kompresi Gambar Lokal (Canvas), dan Shareable Link.
  */
 
@@ -11,18 +12,20 @@
   const STORAGE_KEY = "portable_profile_builder_state_v1";
   const BOOKMARKS_STORAGE_KEY = "portable_profile_builder_bookmarks_v1";
   const AUTO_BACKUP_STORAGE_KEY = "portable_profile_builder_autobackup_v1";
+  const FORM_DRAFT_STORAGE_KEY = "portable_profile_builder_form_draft_v1";
   const DEFAULT_PROFILE_URL = "./profile.txt";
   const DEFAULT_ITEMS_PER_PAGE = 7;
+  const MAX_BOOKMARKS = 7;
   const MAX_URL_LENGTH_WARN = 2000;
 
   const SECTION_META = {
-    bio: { title: "Bio", icon: "user" },
+    bio: { title: "Biodata", icon: "user" },
     education: { title: "Education", icon: "graduation-cap" },
     experience: { title: "Experience", icon: "briefcase" },
     skill: { title: "Skill", icon: "wrench" },
     achievement: { title: "Achievement", icon: "trophy" },
     courseTraining: { title: "Course & Training", icon: "award" },
-    scientificPublication: { title: "Scientific Publication", icon: "scroll-text" },
+    scientificPublication: { title: "Publication", icon: "scroll-text" },
     book: { title: "Book", icon: "book-marked" },
     language: { title: "Language", icon: "languages" },
     organization: { title: "Organization", icon: "users" },
@@ -35,7 +38,6 @@
     { key: "avatar", label: "Profile Photo / Avatar", profileResume: true, coverLetter: false },
     { key: "fullName", label: "Full Name", profileResume: true, coverLetter: true },
     { key: "nickName", label: "Nick Name", profileResume: false, coverLetter: false },
-    { key: "professionalTitle", label: "Professional Title", profileResume: true, coverLetter: true },
     { key: "cityOfBirth", label: "City of Birth", profileResume: true, coverLetter: true },
     { key: "placeOfBirth", label: "Place of Birth", profileResume: false, coverLetter: false },
     { key: "dateOfBirth", label: "Date of Birth", profileResume: true, coverLetter: true },
@@ -46,15 +48,14 @@
     { key: "maritalStatus", label: "Marital Status", profileResume: false, coverLetter: false },
     { key: "nationality", label: "Nationality", profileResume: true, coverLetter: true },
     { key: "heightWeight", label: "Height / Weight (cm / kg)", profileResume: false, coverLetter: false },
-    { key: "email", label: "Email", profileResume: true, coverLetter: true },
-    { key: "lastEducation", label: "Last Education", profileResume: true, coverLetter: true }
+    { key: "email", label: "Email", profileResume: true, coverLetter: true }
   ];
 
-  // Field sensitif biodata yang terkait langsung dengan visibilitas profileResume / coverLetter
+  const LEGACY_REMOVED_BIODATA_VIS_KEYS = new Set(["professionalTitle", "lastEducation"]);
+
   const SENSITIVE_BIO_KEYS = [
     "fullName",
     "nickName",
-    "professionalTitle",
     "cityOfBirth",
     "placeOfBirth",
     "dateOfBirth",
@@ -250,16 +251,56 @@
     };
   }
 
+  function normalizeSourceOrigin(rawOrigin) {
+    if (!rawOrigin || typeof rawOrigin !== "object") {
+      return {
+        kind: "default",
+        bookmarkId: "",
+        fileName: "",
+        label: "",
+        serverUpdatedAt: "",
+        editedLocally: false
+      };
+    }
+    const validKinds = [
+      "profile.txt",
+      "import",
+      "bookmark",
+      "url",
+      "url-saved",
+      "default"
+    ];
+    const kind = validKinds.includes(rawOrigin.kind) ? rawOrigin.kind : "default";
+    return {
+      kind,
+      bookmarkId: String(rawOrigin.bookmarkId || "").trim(),
+      fileName: String(rawOrigin.fileName || "").trim(),
+      label: String(rawOrigin.label || "").trim(),
+      serverUpdatedAt: String(rawOrigin.serverUpdatedAt || "").trim(),
+      editedLocally: Boolean(rawOrigin.editedLocally)
+    };
+  }
+
   function createDefaultState() {
     return {
       meta: {
-        schemaVersion: "1.7",
-        updatedAt: new Date().toISOString()
+        schemaVersion: "1.8",
+        updatedAt: new Date().toISOString(),
+        sourceOrigin: {
+          kind: "default",
+          bookmarkId: "",
+          fileName: "",
+          label: "",
+          serverUpdatedAt: "",
+          editedLocally: false
+        }
       },
       settings: {
         itemsPerPage: DEFAULT_ITEMS_PER_PAGE,
         noindex: false,
         documentLang: "id",
+        resumeLang: "id",
+        coverLetterLang: "id",
         resumeTemplate: "clean-modern",
         coverLetterTemplate: "formal-standard",
         theme: {
@@ -281,8 +322,11 @@
             avatar: "",
             fullName: "Nama Lengkap Anda",
             nickName: "Panggilan",
+            titlePrefix: "",
+            titleSuffix: "",
             professionalTitle: "",
             titlePosition: "suffix",
+            professionalTitles: [],
             headline: "Frontend Web Developer & UI Enthusiast",
             summary: "",
             cityOfBirth: "",
@@ -337,11 +381,6 @@
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   }
 
-  /**
-   * Sanitasi URL aman:
-   * - Membuang karakter kontrol (mencegah java\nscript:) tanpa merusak spasi query valid
-   * - Mengizinkan path relatif aman, data:image raster (tanpa SVG), serta http/https/mailto/tel
-   */
   function sanitizeUrl(url) {
     const raw = String(url || "")
       .replace(/[\u0000-\u001F\u007F]+/g, "")
@@ -370,10 +409,6 @@
     return typeof val === "string" && /^data:image\/[a-zA-Z0-9.+-]+;base64,/i.test(val.trim());
   }
 
-  /**
-   * Kompres file gambar lokal menjadi Data-URL ringan (WebP/JPEG) via Canvas
-   * agar aman disimpan di localStorage tanpa cepat memenuhi kuota 5MB.
-   */
   function compressImageFileToDataUrl(file, { maxSize = 420, quality = 0.82, mimeType = "image/webp" } = {}) {
     return new Promise((resolve, reject) => {
       if (!file || !file.type || !file.type.startsWith("image/")) {
@@ -413,7 +448,6 @@
             return;
           }
 
-          // Jika PNG transparan (misal tanda tangan), pertahankan transparansi bila perlu
           const outputMime = file.type === "image/png" ? "image/png" : mimeType;
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           try {
@@ -456,6 +490,14 @@
 
     const migrated = migrateState(raw);
     const docLang = migrated.settings?.documentLang === "en" ? "en" : "id";
+    const resumeLang =
+      migrated.settings?.resumeLang === "en" || migrated.settings?.resumeLang === "id"
+        ? migrated.settings.resumeLang
+        : docLang;
+    const coverLetterLang =
+      migrated.settings?.coverLetterLang === "en" || migrated.settings?.coverLetterLang === "id"
+        ? migrated.settings.coverLetterLang
+        : docLang;
     const validResumeTpl = ["clean-modern", "classic-formal", "compact"].includes(
       migrated.settings?.resumeTemplate
     )
@@ -469,8 +511,9 @@
 
     const merged = {
       meta: {
-        schemaVersion: "1.7",
-        updatedAt: migrated.meta?.updatedAt || new Date().toISOString()
+        schemaVersion: "1.8",
+        updatedAt: migrated.meta?.updatedAt || new Date().toISOString(),
+        sourceOrigin: normalizeSourceOrigin(migrated.meta?.sourceOrigin)
       },
       settings: {
         itemsPerPage: normalizeItemsPerPage(migrated.settings?.itemsPerPage),
@@ -479,6 +522,8 @@
             ? migrated.settings.noindex
             : base.settings.noindex,
         documentLang: docLang,
+        resumeLang,
+        coverLetterLang,
         resumeTemplate: validResumeTpl,
         coverLetterTemplate: validClTpl,
         theme: normalizeTheme(migrated.settings?.theme),
@@ -513,12 +558,15 @@
       };
     });
 
-    // Perbaikan: cek terhadap defaultKeysSet agar field custom tambahan tidak terbuang
     const seenExtraKeys = new Set();
     rawVisList.forEach((extra) => {
       if (extra && extra.key) {
         const keyStr = String(extra.key);
-        if (!defaultKeysSet.has(keyStr) && !seenExtraKeys.has(keyStr)) {
+        if (
+          !defaultKeysSet.has(keyStr) &&
+          !LEGACY_REMOVED_BIODATA_VIS_KEYS.has(keyStr) &&
+          !seenExtraKeys.has(keyStr)
+        ) {
           seenExtraKeys.add(keyStr);
           merged.settings.biodataVisibility.push({
             key: keyStr,
@@ -541,12 +589,34 @@
           ? migrated.biodata
           : {};
 
+    const mergedBioData = {
+      ...base.profile.bio.data,
+      ...rawBioData
+    };
+    const hasExplicitSlots =
+      Object.prototype.hasOwnProperty.call(rawBioData, "titlePrefix") ||
+      Object.prototype.hasOwnProperty.call(rawBioData, "titleSuffix");
+    if (!hasExplicitSlots) {
+      const slots = getBioTitleSlots(rawBioData);
+      mergedBioData.titlePrefix = slots.prefix;
+      mergedBioData.titleSuffix = slots.suffix;
+    } else {
+      mergedBioData.titlePrefix = String(mergedBioData.titlePrefix || "").trim();
+      mergedBioData.titleSuffix = String(mergedBioData.titleSuffix || "").trim();
+    }
+    mergedBioData.professionalTitles = normalizeProfessionalTitles(mergedBioData);
+    mergedBioData.professionalTitle = formatBiodataProfessionalTitleText(mergedBioData);
+
     merged.profile.bio = {
       icon: String(rawBioObj.icon || SECTION_META.bio.icon),
-      data: {
-        ...base.profile.bio.data,
-        ...rawBioData
-      }
+      data: mergedBioData
+    };
+
+    const normalizeOptionalPercent = (rawVal) => {
+      if (rawVal === undefined || rawVal === null || String(rawVal).trim() === "") return "";
+      const n = Number(rawVal);
+      if (!Number.isFinite(n)) return "";
+      return Math.max(0, Math.min(100, Math.round(n)));
     };
 
     Object.keys(SECTION_META).forEach((key) => {
@@ -579,6 +649,14 @@
             safeItem.id !== undefined && safeItem.id !== null
               ? String(safeItem.id).trim()
               : "";
+          if (key === "skill") {
+            safeItem.percentage = normalizeOptionalPercent(safeItem.percentage);
+          } else if (key === "language") {
+            safeItem.speaking = normalizeOptionalPercent(safeItem.speaking);
+            safeItem.listening = normalizeOptionalPercent(safeItem.listening);
+            safeItem.reading = normalizeOptionalPercent(safeItem.reading);
+            safeItem.writing = normalizeOptionalPercent(safeItem.writing);
+          }
           return {
             ...safeItem,
             id: rawId || generateId(`${key}-${idx}`)
@@ -590,10 +668,6 @@
     return merged;
   }
 
-  /**
-   * Membuat salinan state untuk mode "Ekspor Publik" (membuang field biodata yang
-   * disembunyikan di profileResume & coverLetter, serta opsi membuang data-URL base64).
-   */
   function buildPublicExportState(stateObj = currentState, { stripBase64Images = false } = {}) {
     const normalized = normalizeState(stateObj);
     const visList = normalized.settings.biodataVisibility || [];
@@ -611,6 +685,13 @@
         bioData[key] = "";
       }
     });
+
+    if (!isAllowed("fullName")) {
+      bioData.titlePrefix = "";
+      bioData.titleSuffix = "";
+      bioData.professionalTitles = [];
+      bioData.professionalTitle = "";
+    }
 
     if (!isAllowed("heightWeight")) {
       bioData.heightCm = "";
@@ -636,7 +717,6 @@
 
     normalized.profile.bio.data = bioData;
 
-    // Draf surat lamaran pribadi tidak diekspos pada mode Ekspor Publik
     normalized.coverLetter = {
       ...createDefaultState().coverLetter,
       date: normalized.coverLetter?.date || new Date().toISOString().slice(0, 10)
@@ -671,6 +751,74 @@
 
   function getSourceType() {
     return sourceType;
+  }
+
+  /**
+   * Menghasilkan deskripsi sumber data yang benar-benar membedakan antara:
+   * - Server (./profile.txt)
+   * - Lokal hasil edit dari ./profile.txt
+   * - Lokal hasil import file .txt tertentu
+   * - Lokal hasil muat Bookmark tertentu
+   * - Tautan Berbagi (URL #data=)
+   */
+  function getSourceDescription(stateObj = currentState) {
+    const origin = normalizeSourceOrigin(stateObj?.meta?.sourceOrigin);
+    if (sourceType === "url" || origin.kind === "url") {
+      return {
+        label: "Tautan Berbagi (URL #data=)",
+        originKind: "url",
+        detail: "Data sementara dari URL (belum disimpan ke perangkat)"
+      };
+    }
+    if (sourceType === "profile.txt") {
+      return {
+        label: "Server (./profile.txt)",
+        originKind: "profile.txt",
+        detail: "Langsung dari file ./profile.txt di server"
+      };
+    }
+    if (sourceType === "bookmark" || origin.kind === "bookmark") {
+      const bmName = origin.label || "Snapshot Profil";
+      return {
+        label: `Lokal — Bookmark: "${bmName}"${origin.editedLocally ? " (Diedit)" : ""}`,
+        originKind: "bookmark",
+        detail: `Dimuat dari bookmark lokal "${bmName}"`
+      };
+    }
+    if (origin.kind === "import") {
+      const fileLabel = origin.fileName || "file.txt";
+      return {
+        label: `Lokal — Import: ${fileLabel}${origin.editedLocally ? " (Diedit)" : ""}`,
+        originKind: "import",
+        detail: `Hasil impor dari file "${fileLabel}"`
+      };
+    }
+    if (origin.kind === "url-saved") {
+      return {
+        label: `Lokal — Disimpan dari Shared Link${origin.editedLocally ? " (Diedit)" : ""}`,
+        originKind: "url-saved",
+        detail: "Disimpan ke perangkat dari tautan berbagi"
+      };
+    }
+    if (origin.kind === "profile.txt") {
+      return {
+        label: `Lokal — Berbasis ./profile.txt${origin.editedLocally ? " (Diedit)" : ""}`,
+        originKind: "profile.txt",
+        detail: "Salinan lokal yang berasal dari ./profile.txt"
+      };
+    }
+    if (sourceType === "localStorage") {
+      return {
+        label: "Lokal — Penyimpanan Browser (Data Kustom/Lama)",
+        originKind: "default",
+        detail: "Data lokal sebelum pelacakan asal file"
+      };
+    }
+    return {
+      label: "Default Bawaan",
+      originKind: "default",
+      detail: "State bawaan kosong"
+    };
   }
 
   function getLastStorageError() {
@@ -776,12 +924,67 @@
   function restoreAutoBackup() {
     const backup = getAutoBackup();
     if (!backup) return null;
-    setState(backup.state, { persist: true, source: "localStorage", silent: false });
+    setState(backup.state, {
+      persist: true,
+      source: "localStorage",
+      sourceOrigin: backup.state?.meta?.sourceOrigin,
+      silent: false
+    });
     return backup;
   }
 
   // =========================================================================
-  // BOOKMARK / SNAPSHOT LOKAL (DI STUDIO)
+  // AUTO-DRAFT PEMULIHAN DARURAT (BIODATA / ITEM / COVER LETTER)
+  // =========================================================================
+
+  function saveFormDraft(draftPayload) {
+    if (!draftPayload || typeof draftPayload !== "object") return false;
+    try {
+      const entry = {
+        formType: String(draftPayload.formType || "bio"),
+        groupKey: String(draftPayload.groupKey || "bio"),
+        editingItemId: draftPayload.editingItemId ? String(draftPayload.editingItemId) : "",
+        label: String(draftPayload.label || "Biodata"),
+        data: draftPayload.data && typeof draftPayload.data === "object" ? draftPayload.data : {},
+        savedAt: new Date().toISOString()
+      };
+      localStorage.setItem(FORM_DRAFT_STORAGE_KEY, JSON.stringify(entry));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getFormDraft() {
+    try {
+      const raw = localStorage.getItem(FORM_DRAFT_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || !parsed.data) return null;
+      return {
+        formType: String(parsed.formType || "bio"),
+        groupKey: String(parsed.groupKey || "bio"),
+        editingItemId: parsed.editingItemId ? String(parsed.editingItemId) : "",
+        label: String(parsed.label || "Biodata"),
+        data: parsed.data && typeof parsed.data === "object" ? parsed.data : {},
+        savedAt: String(parsed.savedAt || "")
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function clearFormDraft() {
+    try {
+      localStorage.removeItem(FORM_DRAFT_STORAGE_KEY);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // =========================================================================
+  // BOOKMARK / SNAPSHOT LOKAL (MAKSIMAL 7 PROFIL)
   // =========================================================================
 
   function getBookmarks() {
@@ -795,6 +998,7 @@
         .map((item) => ({
           id: String(item.id),
           label: String(item.label || "Snapshot Profil"),
+          origin: String(item.origin || "Snapshot Manual"),
           savedAt: String(item.savedAt || new Date().toISOString()),
           state: normalizeState(item.state)
         }));
@@ -810,34 +1014,136 @@
       lastStorageError = "";
       return true;
     } catch (err) {
-      lastStorageError = "Gagal menyimpan bookmark: kuota penyimpanan lokal browser penuh.";
+      const isQuota =
+        err &&
+        (err.name === "QuotaExceededError" ||
+          err.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+          err.code === 22);
+      lastStorageError = isQuota
+        ? "Kuota penyimpanan lokal browser penuh saat menyimpan bookmark. Kurangi ukuran foto atau hapus bookmark lama."
+        : "Gagal menyimpan bookmark ke penyimpanan lokal browser.";
       console.warn("[ProfileApp]", lastStorageError, err);
       return false;
     }
   }
 
-  function saveBookmark(label = "") {
+  function saveBookmark(label = "", options = {}) {
+    const existing = getBookmarks();
+    if (existing.length >= MAX_BOOKMARKS) {
+      lastStorageError = `Batas maksimal ${MAX_BOOKMARKS} profil bookmark tercapai. Hapus atau timpa salah satu slot terlebih dahulu.`;
+      return { ok: false, error: lastStorageError, code: "MAX_BOOKMARKS", entry: null };
+    }
+
+    const targetState = options.state ? normalizeState(options.state) : getState();
     const cleanLabel = String(label || "").trim();
-    const fullName = String(currentState?.profile?.bio?.data?.fullName || "").trim();
+    const fullName = String(targetState?.profile?.bio?.data?.fullName || "").trim();
     const defaultLabel = fullName ? `${fullName} — Snapshot` : "Snapshot Profil";
     const entry = {
       id: generateId("bm"),
       label: cleanLabel || defaultLabel,
+      origin: String(options.origin || getSourceDescription(targetState).label),
       savedAt: new Date().toISOString(),
-      state: getState()
+      state: targetState
     };
 
-    const existing = getBookmarks();
-    const nextList = [entry, ...existing].slice(0, 20);
+    const nextList = [entry, ...existing];
     const ok = persistBookmarks(nextList);
-    return ok ? entry : null;
+    if (!ok) {
+      return { ok: false, error: lastStorageError || "Gagal menyimpan bookmark.", code: "STORAGE_ERROR", entry: null };
+    }
+    if (!options.state && sourceType !== "url") {
+      setState(currentState, {
+        persist: true,
+        source: "bookmark",
+        sourceOrigin: {
+          kind: "bookmark",
+          bookmarkId: entry.id,
+          label: entry.label,
+          fileName: currentState?.meta?.sourceOrigin?.fileName || "",
+          serverUpdatedAt: currentState?.meta?.sourceOrigin?.serverUpdatedAt || "",
+          editedLocally: false
+        }
+      });
+    }
+    return { ok: true, error: "", code: "", entry };
+  }
+
+  function replaceBookmark(bookmarkId, label = "", options = {}) {
+    const existing = getBookmarks();
+    const idx = existing.findIndex((b) => b.id === bookmarkId);
+    if (idx === -1) {
+      return { ok: false, error: "Slot bookmark tidak ditemukan.", entry: null };
+    }
+
+    const targetState = options.state ? normalizeState(options.state) : getState();
+    const cleanLabel = String(label || "").trim();
+    const entry = {
+      id: existing[idx].id,
+      label: cleanLabel || existing[idx].label || "Snapshot Profil",
+      origin: String(options.origin || getSourceDescription(targetState).label),
+      savedAt: new Date().toISOString(),
+      state: targetState
+    };
+
+    const nextList = [...existing];
+    nextList[idx] = entry;
+    const ok = persistBookmarks(nextList);
+    if (!ok) {
+      return { ok: false, error: lastStorageError || "Gagal menimpa bookmark.", entry: null };
+    }
+
+    const curOrigin = normalizeSourceOrigin(currentState?.meta?.sourceOrigin);
+    const isSameOrigin =
+      curOrigin.kind === "bookmark" &&
+      ((curOrigin.bookmarkId && curOrigin.bookmarkId === entry.id) ||
+        (!curOrigin.bookmarkId && curOrigin.label === existing[idx].label));
+    if (!options.state && isSameOrigin) {
+      setState(currentState, {
+        persist: true,
+        source: "bookmark",
+        sourceOrigin: {
+          kind: "bookmark",
+          bookmarkId: entry.id,
+          label: entry.label,
+          fileName: curOrigin.fileName || "",
+          serverUpdatedAt: curOrigin.serverUpdatedAt || "",
+          editedLocally: false
+        }
+      });
+    }
+
+    return { ok: true, error: "", entry };
   }
 
   function applyBookmark(bookmarkId) {
     const found = getBookmarks().find((b) => b.id === bookmarkId);
     if (!found) return false;
-    setState(found.state, { persist: true, source: "bookmark" });
+    setState(found.state, {
+      persist: true,
+      source: "bookmark",
+      sourceOrigin: {
+        kind: "bookmark",
+        bookmarkId: found.id,
+        label: found.label,
+        fileName: found.state?.meta?.sourceOrigin?.fileName || "",
+        serverUpdatedAt: found.state?.meta?.sourceOrigin?.serverUpdatedAt || "",
+        editedLocally: false
+      }
+    });
     return true;
+  }
+
+  function getActiveEditableBookmark(stateObj = currentState) {
+    if (sourceType === "url") return null;
+    const origin = normalizeSourceOrigin(stateObj?.meta?.sourceOrigin);
+    if (origin.kind !== "bookmark" || !origin.editedLocally) return null;
+    const bookmarks = getBookmarks();
+    const matched = bookmarks.find(
+      (b) =>
+        (origin.bookmarkId && b.id === origin.bookmarkId) ||
+        (!origin.bookmarkId && origin.label && b.label === origin.label)
+    );
+    return matched ? { id: matched.id, label: matched.label, savedAt: matched.savedAt } : null;
   }
 
   function deleteBookmark(bookmarkId) {
@@ -906,6 +1212,15 @@
       }
 
       const decoded = decompressParamToState(rawParam);
+      if (decoded) {
+        decoded.meta.sourceOrigin = {
+          kind: "url",
+          fileName: "",
+          label: "Shared Link",
+          serverUpdatedAt: "",
+          editedLocally: false
+        };
+      }
       cachedSharedUrlPayload = decoded || null;
       return decoded ? deepClone(decoded) : null;
     } catch (err) {
@@ -919,10 +1234,6 @@
     return readSharedStateFromUrl() !== null;
   }
 
-  /**
-   * Menghasilkan Shareable Link menggunakan hash (#data=...) secara default
-   * tanpa double-encode agar panjang URL tetap optimal.
-   */
   function generateShareLink(
     stateObj = currentState,
     targetPage = "index.html",
@@ -970,7 +1281,17 @@
   function saveSharedStateToDevice() {
     saveAutoBackup("before-save-shared");
     const shared = readSharedStateFromUrl(true) || getState();
-    const ok = setState(shared, { persist: true, source: "localStorage" });
+    const ok = setState(shared, {
+      persist: true,
+      source: "localStorage",
+      sourceOrigin: {
+        kind: "url-saved",
+        fileName: "",
+        label: "Shared Link",
+        serverUpdatedAt: "",
+        editedLocally: false
+      }
+    });
     clearSharedPayloadFromAddressBar();
     return Boolean(ok);
   }
@@ -987,7 +1308,15 @@
     }
     const text = await response.text();
     const parsed = JSON.parse(text);
-    return normalizeState(parsed);
+    const normalized = normalizeState(parsed);
+    normalized.meta.sourceOrigin = {
+      kind: "profile.txt",
+      fileName: "profile.txt",
+      label: "Server ./profile.txt",
+      serverUpdatedAt: String(parsed?.meta?.updatedAt || normalized.meta.updatedAt || ""),
+      editedLocally: false
+    };
+    return normalized;
   }
 
   async function loadState(options = {}) {
@@ -1007,7 +1336,10 @@
     const localState = loadFromLocalStorage();
     if (localState) {
       currentState = localState;
-      sourceType = "localStorage";
+      sourceType =
+        localState.meta?.sourceOrigin?.kind === "bookmark" && !localState.meta?.sourceOrigin?.editedLocally
+          ? "bookmark"
+          : "localStorage";
       if (!silent) notifyListeners();
       return { state: getState(), source: sourceType, error: null };
     }
@@ -1021,7 +1353,7 @@
     } catch (err) {
       const isFileProtocol = global.location && global.location.protocol === "file:";
       const friendlyMsg = isFileProtocol
-        ? "Aplikasi dibuka langsung via file:// sehingga ./profile.txt diblokir browser. Gunakan Restore .txt atau jalankan via local server."
+        ? "Aplikasi dibuka langsung via file:// sehingga ./profile.txt diblokir browser. Gunakan Import .txt atau jalankan via local server."
         : `Gagal memuat ./profile.txt (${err.message}). Menggunakan state bawaan.`;
       console.warn("[ProfileApp]", friendlyMsg);
       currentState = createDefaultState();
@@ -1035,8 +1367,20 @@
     try {
       const remoteState = await fetchDefaultProfileTxt(DEFAULT_PROFILE_URL);
       const remoteTime = Date.parse(remoteState?.meta?.updatedAt || "");
+      const localOrigin = normalizeSourceOrigin(currentState?.meta?.sourceOrigin);
+      const knownServerTime = Date.parse(localOrigin.serverUpdatedAt || "");
       const localTime = Date.parse(currentState?.meta?.updatedAt || "");
-      if (Number.isFinite(remoteTime) && (!Number.isFinite(localTime) || remoteTime > localTime)) {
+
+      const isNewerThanKnownServer =
+        Number.isFinite(remoteTime) &&
+        Number.isFinite(knownServerTime) &&
+        remoteTime > knownServerTime;
+
+      const isNewerThanLocal =
+        Number.isFinite(remoteTime) &&
+        (!Number.isFinite(localTime) || remoteTime > localTime);
+
+      if (isNewerThanKnownServer || (!localOrigin.serverUpdatedAt && isNewerThanLocal)) {
         return {
           hasUpdate: true,
           remoteUpdatedAt: remoteState.meta.updatedAt,
@@ -1070,10 +1414,28 @@
 
   function setState(
     nextState,
-    { persist = true, source = "localStorage", silent = false } = {}
+    {
+      persist = true,
+      source = "localStorage",
+      sourceOrigin = undefined,
+      markEdited = false,
+      silent = false
+    } = {}
   ) {
+    const prevOrigin = normalizeSourceOrigin(currentState?.meta?.sourceOrigin);
     const normalized = normalizeState(nextState);
     normalized.meta.updatedAt = new Date().toISOString();
+
+    if (sourceOrigin) {
+      normalized.meta.sourceOrigin = normalizeSourceOrigin(sourceOrigin);
+    } else if (markEdited) {
+      normalized.meta.sourceOrigin = {
+        ...prevOrigin,
+        kind: prevOrigin.kind === "url" ? "url-saved" : prevOrigin.kind || "default",
+        editedLocally: true
+      };
+    }
+
     currentState = normalized;
     sourceType = source;
     if (persist) {
@@ -1086,7 +1448,7 @@
   }
 
   // =========================================================================
-  // BACKUP & RESTORE FILE .TXT (PUBLIK VS LENGKAP)
+  // EXPORT & IMPORT FILE .TXT (TERINTEGRASI DENGAN BOOKMARK LOKAL)
   // =========================================================================
 
   function exportTxt(
@@ -1113,9 +1475,12 @@
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+
+    return { ok: true, filename };
   }
 
-  function importTxt(file) {
+  function importTxt(file, options = {}) {
+    const saveAsBookmark = options.saveAsBookmark !== false;
     return new Promise((resolve, reject) => {
       if (!file) {
         reject(new Error("Tidak ada file yang dipilih."));
@@ -1142,9 +1507,41 @@
               "Format JSON di dalam file .txt tidak dikenali sebagai data profil."
             );
           }
+
           saveAutoBackup("before-import");
-          const updated = setState(parsed, { persist: true, source: "localStorage" });
-          resolve(updated);
+
+          const importedOrigin = {
+            kind: "import",
+            fileName: file.name,
+            label: file.name.replace(/\.txt$/i, ""),
+            serverUpdatedAt: String(parsed?.meta?.sourceOrigin?.serverUpdatedAt || ""),
+            editedLocally: false
+          };
+
+          const updated = setState(parsed, {
+            persist: true,
+            source: "localStorage",
+            sourceOrigin: importedOrigin
+          });
+
+          let bookmarkResult = null;
+          if (saveAsBookmark) {
+            const fullName = String(updated?.profile?.bio?.data?.fullName || "").trim();
+            const baseFile = file.name.replace(/\.txt$/i, "");
+            const bmLabel = fullName && fullName !== "Nama Lengkap Anda"
+              ? `${fullName} (${baseFile})`
+              : `Import: ${baseFile}`;
+            bookmarkResult = saveBookmark(bmLabel, {
+              state: updated,
+              origin: `Import .txt (${file.name})`
+            });
+          }
+
+          resolve({
+            state: updated,
+            fileName: file.name,
+            bookmarkResult
+          });
         } catch (err) {
           reject(new Error(`Gagal memuat file .txt: ${err.message}`));
         }
@@ -1172,33 +1569,100 @@
   // FORMATTER & FILTER BIODATA (profileResume / coverLetter)
   // =========================================================================
 
-  function formatFullNameWithTitle(bioData = {}) {
-    const fullName = String(bioData.fullName || "").trim();
-    const title = String(bioData.professionalTitle || "").trim();
-    const pos = bioData.titlePosition === "prefix" ? "prefix" : "suffix";
-
-    if (!title) return fullName;
-    if (!fullName) return title;
-    if (pos === "prefix") {
-      return `${title} ${fullName}`.trim();
+  function getBioTitleSlots(bioData = {}) {
+    if (!bioData || typeof bioData !== "object") {
+      return { prefix: "", suffix: "" };
     }
-    return `${fullName}, ${title}`.trim();
+    const hasExplicitSlots =
+      Object.prototype.hasOwnProperty.call(bioData, "titlePrefix") ||
+      Object.prototype.hasOwnProperty.call(bioData, "titleSuffix");
+    if (hasExplicitSlots) {
+      return {
+        prefix: String(bioData.titlePrefix || "").trim(),
+        suffix: String(bioData.titleSuffix || "").trim()
+      };
+    }
+
+    if (Array.isArray(bioData.professionalTitles) && bioData.professionalTitles.length) {
+      const visibleEntries = bioData.professionalTitles.filter(
+        (it) => it && typeof it === "object" && String(it.title || "").trim() && it.visible !== false
+      );
+      const sourceEntries = visibleEntries.length
+        ? visibleEntries
+        : bioData.professionalTitles.filter((it) => it && typeof it === "object" && String(it.title || "").trim());
+      return {
+        prefix: sourceEntries
+          .filter((it) => it.position === "prefix")
+          .map((it) => String(it.title || "").trim())
+          .join(" "),
+        suffix: sourceEntries
+          .filter((it) => it.position !== "prefix")
+          .map((it) => String(it.title || "").trim())
+          .join(", ")
+      };
+    }
+
+    const legacyStr = String(bioData.professionalTitle || "").trim();
+    if (!legacyStr) return { prefix: "", suffix: "" };
+    return bioData.titlePosition === "prefix"
+      ? { prefix: legacyStr, suffix: "" }
+      : { prefix: "", suffix: legacyStr };
+  }
+
+  function normalizeProfessionalTitles(bioData = {}) {
+    const slots = getBioTitleSlots(bioData);
+    const list = [];
+    if (slots.prefix) {
+      list.push({ id: "ttl-prefix", title: slots.prefix, position: "prefix", visible: true });
+    }
+    if (slots.suffix) {
+      list.push({ id: "ttl-suffix", title: slots.suffix, position: "suffix", visible: true });
+    }
+    return list;
+  }
+
+  function getVisibleProfessionalTitles(bioData = {}) {
+    return normalizeProfessionalTitles(bioData).filter((it) => it.title && it.visible !== false);
+  }
+
+  function formatBiodataProfessionalTitleText(bioData = {}) {
+    return getVisibleProfessionalTitles(bioData)
+      .map((it) => it.title)
+      .join(", ");
+  }
+
+  function joinNameWithTitleList(fullName, titleEntries = []) {
+    const cleanName = String(fullName || "").trim();
+    const prefixes = titleEntries
+      .filter((t) => t.position === "prefix" && t.title)
+      .map((t) => t.title)
+      .join(" ");
+    const suffixes = titleEntries
+      .filter((t) => t.position !== "prefix" && t.title)
+      .map((t) => t.title)
+      .join(", ");
+
+    let result = cleanName;
+    if (prefixes) {
+      result = result ? `${prefixes} ${result}` : prefixes;
+    }
+    if (suffixes) {
+      result = result ? `${result}, ${suffixes}` : suffixes;
+    }
+    return result.trim();
+  }
+
+  function formatFullNameWithTitle(bioData = {}) {
+    const visibleTitles = getVisibleProfessionalTitles(bioData);
+    return joinNameWithTitleList(bioData.fullName || "", visibleTitles);
   }
 
   function formatDisplayNameForTarget(target = "profileResume", state = currentState) {
     const bioData = state?.profile?.bio?.data || {};
     const showName = isBiodataVisible("fullName", target, state);
-    const showTitle = isBiodataVisible("professionalTitle", target, state);
     const fullName = showName ? String(bioData.fullName || "").trim() : "";
-    const title = showTitle ? String(bioData.professionalTitle || "").trim() : "";
-    const pos = bioData.titlePosition === "prefix" ? "prefix" : "suffix";
-
-    if (fullName && title) {
-      return pos === "prefix" ? `${title} ${fullName}`.trim() : `${fullName}, ${title}`.trim();
-    }
-    if (fullName) return fullName;
-    if (title) return title;
-    return "";
+    const visibleTitles = getVisibleProfessionalTitles(bioData);
+    return joinNameWithTitleList(fullName, visibleTitles);
   }
 
   function formatHeightWeight(bioData = {}) {
@@ -1227,7 +1691,7 @@
       case "nickName":
         return String(bioData.nickName || "").trim();
       case "professionalTitle":
-        return String(bioData.professionalTitle || "").trim();
+        return formatBiodataProfessionalTitleText(bioData);
       case "cityOfBirth":
         return String(bioData.cityOfBirth || "").trim();
       case "placeOfBirth":
@@ -1281,7 +1745,7 @@
   }
 
   // =========================================================================
-  // MUTATOR STATE (BIO, 11 KELOMPOK, SETTINGS, COVER LETTER)
+  // MUTATOR STATE (BIODATA, 12 KELOMPOK, SETTINGS, COVER LETTER)
   // =========================================================================
 
   function updateBio(partialBio) {
@@ -1290,7 +1754,7 @@
       ...next.profile.bio.data,
       ...(partialBio || {})
     };
-    return setState(next, { persist: true, source: "localStorage" });
+    return setState(next, { persist: true, source: "localStorage", markEdited: true });
   }
 
   function updateSectionIcon(sectionKey, iconName) {
@@ -1298,7 +1762,7 @@
     const next = getState();
     next.profile[sectionKey].icon =
       String(iconName || "").trim() || SECTION_META[sectionKey].icon;
-    return setState(next, { persist: true, source: "localStorage" });
+    return setState(next, { persist: true, source: "localStorage", markEdited: true });
   }
 
   function addSectionItem(sectionKey, itemData) {
@@ -1320,7 +1784,7 @@
     }
     items.push(newItem);
     next.profile[sectionKey].items = items;
-    return setState(next, { persist: true, source: "localStorage" });
+    return setState(next, { persist: true, source: "localStorage", markEdited: true });
   }
 
   function updateSectionItem(sectionKey, itemId, partialItem) {
@@ -1338,7 +1802,7 @@
       }
       return merged;
     });
-    return setState(next, { persist: true, source: "localStorage" });
+    return setState(next, { persist: true, source: "localStorage", markEdited: true });
   }
 
   function removeSectionItem(sectionKey, itemId) {
@@ -1348,7 +1812,7 @@
       ? next.profile[sectionKey].items
       : [];
     next.profile[sectionKey].items = items.filter((it) => String(it.id) !== String(itemId));
-    return setState(next, { persist: true, source: "localStorage" });
+    return setState(next, { persist: true, source: "localStorage", markEdited: true });
   }
 
   function moveSectionItem(sectionKey, itemId, direction = "up") {
@@ -1368,7 +1832,7 @@
     items[targetIdx] = temp;
 
     next.profile[sectionKey].items = items;
-    return setState(next, { persist: true, source: "localStorage" });
+    return setState(next, { persist: true, source: "localStorage", markEdited: true });
   }
 
   function sortSectionItemsByYear(sectionKey) {
@@ -1399,7 +1863,7 @@
 
     items.sort((a, b) => scoreItem(b) - scoreItem(a));
     next.profile[sectionKey].items = items;
-    return setState(next, { persist: true, source: "localStorage" });
+    return setState(next, { persist: true, source: "localStorage", markEdited: true });
   }
 
   function updateBiodataVisibility(key, target, checked) {
@@ -1409,13 +1873,33 @@
       if (item.key !== key) return item;
       return { ...item, [target]: Boolean(checked) };
     });
-    return setState(next, { persist: true, source: "localStorage" });
+    return setState(next, { persist: true, source: "localStorage", markEdited: true });
+  }
+
+  function updateAllBiodataVisibility(entries = []) {
+    if (!Array.isArray(entries)) return getState();
+    const next = getState();
+    const mapByKey = new Map(
+      entries
+        .filter((it) => it && it.key)
+        .map((it) => [String(it.key), it])
+    );
+    next.settings.biodataVisibility = (next.settings.biodataVisibility || []).map((item) => {
+      const updated = mapByKey.get(item.key);
+      if (!updated) return item;
+      return {
+        ...item,
+        profileResume: Boolean(updated.profileResume),
+        coverLetter: Boolean(updated.coverLetter)
+      };
+    });
+    return setState(next, { persist: true, source: "localStorage", markEdited: true });
   }
 
   function updateItemsPerPage(rawValue) {
     const next = getState();
     next.settings.itemsPerPage = normalizeItemsPerPage(rawValue);
-    return setState(next, { persist: true, source: "localStorage" });
+    return setState(next, { persist: true, source: "localStorage", markEdited: true });
   }
 
   function updateOwnerSettings(partialSettings = {}) {
@@ -1425,6 +1909,12 @@
     }
     if (partialSettings.documentLang === "en" || partialSettings.documentLang === "id") {
       next.settings.documentLang = partialSettings.documentLang;
+    }
+    if (partialSettings.resumeLang === "en" || partialSettings.resumeLang === "id") {
+      next.settings.resumeLang = partialSettings.resumeLang;
+    }
+    if (partialSettings.coverLetterLang === "en" || partialSettings.coverLetterLang === "id") {
+      next.settings.coverLetterLang = partialSettings.coverLetterLang;
     }
     if (["clean-modern", "classic-formal", "compact"].includes(partialSettings.resumeTemplate)) {
       next.settings.resumeTemplate = partialSettings.resumeTemplate;
@@ -1438,7 +1928,7 @@
         ...partialSettings.theme
       });
     }
-    return setState(next, { persist: true, source: "localStorage" });
+    return setState(next, { persist: true, source: "localStorage", markEdited: true });
   }
 
   function updateThemeSettings(partialTheme = {}) {
@@ -1447,7 +1937,7 @@
       ...(next.settings.theme || {}),
       ...(partialTheme || {})
     });
-    return setState(next, { persist: true, source: "localStorage" });
+    return setState(next, { persist: true, source: "localStorage", markEdited: true });
   }
 
   function updateCoverLetter(partialLetter) {
@@ -1456,15 +1946,17 @@
       ...next.coverLetter,
       ...(partialLetter || {})
     };
-    return setState(next, { persist: true, source: "localStorage" });
+    return setState(next, { persist: true, source: "localStorage", markEdited: true });
   }
 
   global.ProfileApp = {
     STORAGE_KEY,
     BOOKMARKS_STORAGE_KEY,
     AUTO_BACKUP_STORAGE_KEY,
+    FORM_DRAFT_STORAGE_KEY,
     DEFAULT_PROFILE_URL,
     DEFAULT_ITEMS_PER_PAGE,
+    MAX_BOOKMARKS,
     MAX_URL_LENGTH_WARN,
     SECTION_META,
     DEFAULT_BIODATA_VISIBILITY,
@@ -1484,15 +1976,21 @@
     resetToDefaultProfileTxt,
     getState,
     getSourceType,
+    getSourceDescription,
     getLastStorageError,
     setState,
     subscribe,
     saveAutoBackup,
     getAutoBackup,
     restoreAutoBackup,
+    saveFormDraft,
+    getFormDraft,
+    clearFormDraft,
     getBookmarks,
     saveBookmark,
+    replaceBookmark,
     applyBookmark,
+    getActiveEditableBookmark,
     deleteBookmark,
     compressStateToParam,
     decompressParamToState,
@@ -1503,6 +2001,9 @@
     saveSharedStateToDevice,
     exportTxt,
     importTxt,
+    getBioTitleSlots,
+    normalizeProfessionalTitles,
+    getVisibleProfessionalTitles,
     formatFullNameWithTitle,
     formatDisplayNameForTarget,
     formatHeightWeight,
@@ -1517,6 +2018,7 @@
     moveSectionItem,
     sortSectionItemsByYear,
     updateBiodataVisibility,
+    updateAllBiodataVisibility,
     updateItemsPerPage,
     updateOwnerSettings,
     updateThemeSettings,

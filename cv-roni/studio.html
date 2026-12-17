@@ -41,28 +41,39 @@
     </div>
   </div>
 
-  <!-- Navigasi Utama + Hamburger Mobile -->
+  <!-- Navigasi Utama + Tombol Pop-up Bookmark & Backup/Share -->
   <nav class="nav-desktop" aria-label="Navigasi Studio">
     <div class="nav-container">
       <a href="index.html" class="logo" id="nav-brand">Profile.</a>
-      <ul class="nav-links" id="desktop-nav-links">
-        <li><a href="index.html">My Profile</a></li>
-        <li><a href="#studio-workspace-card">Workspace</a></li>
-        <li><a href="#studio-bookmarks-card">Bookmark &amp; Data</a></li>
-      </ul>
-      <button
-        id="menu-toggle"
-        class="hamburger-btn"
-        type="button"
-        onclick="toggleMenu()"
-        aria-label="Buka atau tutup menu navigasi"
-        aria-expanded="false"
-        aria-controls="mobile-menu"
-      >
-        <span class="bar"></span>
-        <span class="bar"></span>
-        <span class="bar"></span>
-      </button>
+      <div class="nav-right-group">
+        <ul class="nav-links" id="desktop-nav-links">
+          <li><a href="index.html">My Profile</a></li>
+        </ul>
+        <div class="nav-desktop-actions">
+          <button type="button" id="btn-nav-open-bookmarks" class="btn-nav-action" data-open-modal="bookmark">
+            <i data-lucide="bookmark" class="ui-icon" aria-hidden="true"></i>
+            <span>Bookmark / Snapshot</span>
+            <span id="nav-bookmark-count" class="nav-count-badge">0/7</span>
+          </button>
+          <button type="button" id="btn-nav-open-backup-share" class="btn-nav-action is-accent-outline" data-open-modal="backup">
+            <i data-lucide="folder-sync" class="ui-icon" aria-hidden="true"></i>
+            <span>Backup / Restore .txt &amp; Share</span>
+          </button>
+        </div>
+        <button
+          id="menu-toggle"
+          class="hamburger-btn"
+          type="button"
+          onclick="toggleMenu()"
+          aria-label="Buka atau tutup menu navigasi"
+          aria-expanded="false"
+          aria-controls="mobile-menu"
+        >
+          <span class="bar"></span>
+          <span class="bar"></span>
+          <span class="bar"></span>
+        </button>
+      </div>
     </div>
   </nav>
 
@@ -70,9 +81,17 @@
   <div id="mobile-menu" class="mobile-drawer" aria-hidden="true">
     <ul class="mobile-links" id="mobile-nav-links">
       <li><a href="index.html" onclick="toggleMenu(false)">My Profile</a></li>
-      <li><a href="#studio-workspace-card" onclick="toggleMenu(false)">Workspace Edit</a></li>
-      <li><a href="#studio-bookmarks-card" onclick="toggleMenu(false)">Bookmark &amp; Data</a></li>
     </ul>
+    <div class="mobile-drawer-actions">
+      <button type="button" id="btn-mobile-open-bookmarks" class="mobile-action-btn" data-open-modal="bookmark">
+        <i data-lucide="bookmark" class="ui-icon" aria-hidden="true"></i>
+        <span>Bookmark / Snapshot (<span id="mobile-bookmark-count">0/7</span>)</span>
+      </button>
+      <button type="button" id="btn-mobile-open-backup-share" class="mobile-action-btn" data-open-modal="backup">
+        <i data-lucide="folder-sync" class="ui-icon" aria-hidden="true"></i>
+        <span>Backup / Restore .txt &amp; Shareable Link</span>
+      </button>
+    </div>
   </div>
 
   <main id="studio-app" class="content-wrapper studio-wrapper" tabindex="-1">
@@ -81,7 +100,7 @@
     <header class="studio-header-bar">
       <div class="studio-header-copy">
         <h1>Studio Profil, Resume &amp; Cover Letter</h1>
-        <p class="subtitle">Kelola 13 kelompok profil &amp; karya ilmiah, visibilitas biodata, tema 4 warna, hingga dokumen lamaran siap ekspor.</p>
+        <p class="subtitle">Kelola Biodata &amp; 12 bagian profil, visibilitas biodata, tema 4 warna, hingga dokumen lamaran siap ekspor.</p>
       </div>
       <div class="studio-header-actions">
         <a href="index.html" class="btn-primary studio-nav-cta">
@@ -104,137 +123,104 @@
       </div>
     </header>
 
-    <!-- Status Aktif Singkat -->
+    <!-- Status Aktif Singkat dengan Pelacakan Asal Sumber Data & Status Simpan -->
     <div id="studio-status-bar" class="studio-status-bar" aria-live="polite">
       <div class="studio-status-left">
         <span id="studio-source-badge" class="status-tag">Sumber: Memuat...</span>
+        <span id="studio-save-state-badge" class="save-state-pill is-saved">
+          <i data-lucide="check-circle-2" class="ui-icon" aria-hidden="true"></i>
+          <span>Tersimpan di Browser</span>
+        </span>
         <span id="studio-feedback-text" class="studio-feedback-text">Siap digunakan.</span>
       </div>
-      <span id="studio-summary-metrics" class="studio-summary-metrics"></span>
+      <div class="studio-status-right">
+        <button
+          type="button"
+          id="btn-sync-active-bookmark"
+          class="btn-mini btn-sync-bookmark"
+          title="Perbarui slot bookmark aktif dengan perubahan terbaru di ruang kerja ini"
+          hidden
+        >
+          <i data-lucide="bookmark-check" class="ui-icon" aria-hidden="true"></i>
+          <span id="btn-sync-bookmark-label">Perbarui Bookmark</span>
+        </button>
+        <span id="studio-summary-metrics" class="studio-summary-metrics"></span>
+      </div>
     </div>
 
-    <!-- Navigasi Mode Kerja Studio -->
-    <div class="studio-main-tabs" role="tablist" aria-label="Mode Kerja Studio">
-      <button
-        type="button"
-        id="tab-edit"
-        class="studio-tab-btn is-active"
-        data-studio-tab="edit"
-        role="tab"
-        aria-selected="true"
-        aria-controls="panel-edit"
-      >
-        <i data-lucide="layers" class="ui-icon" aria-hidden="true"></i>
-        <span>Kelola Data Profil</span>
-      </button>
-      <button
-        type="button"
-        id="tab-settings"
-        class="studio-tab-btn"
-        data-studio-tab="settings"
-        role="tab"
-        aria-selected="false"
-        aria-controls="panel-settings"
-      >
-        <i data-lucide="sliders-horizontal" class="ui-icon" aria-hidden="true"></i>
-        <span>Visibilitas, Privasi &amp; Tema</span>
-      </button>
-      <button
-        type="button"
-        id="tab-resume"
-        class="studio-tab-btn"
-        data-studio-tab="resume"
-        role="tab"
-        aria-selected="false"
-        aria-controls="panel-resume"
-      >
-        <i data-lucide="file-text" class="ui-icon" aria-hidden="true"></i>
-        <span>Resume</span>
-      </button>
-      <button
-        type="button"
-        id="tab-cover-letter"
-        class="studio-tab-btn"
-        data-studio-tab="cover-letter"
-        role="tab"
-        aria-selected="false"
-        aria-controls="panel-cover-letter"
-      >
-        <i data-lucide="mail-check" class="ui-icon" aria-hidden="true"></i>
-        <span>Cover Letter</span>
-      </button>
+    <!-- Banner Pemulihan Draf Darurat jika ada perubahan form yang belum sempat disimpan sebelum refresh -->
+    <div id="studio-draft-recovery-banner" class="draft-recovery-banner" hidden aria-live="polite">
+      <div class="draft-recovery-copy">
+        <i data-lucide="history" class="ui-icon" aria-hidden="true"></i>
+        <p id="studio-draft-recovery-text" class="draft-recovery-text"></p>
+      </div>
+      <div class="draft-recovery-actions">
+        <button type="button" id="btn-restore-form-draft" class="btn-mini btn-draft-restore">Pulihkan Draf</button>
+        <button type="button" id="btn-dismiss-form-draft" class="btn-mini">Abaikan</button>
+      </div>
     </div>
 
-    <!-- PANEL 1: EDIT 13 KELOMPOK PROFIL -->
+    <!-- PANEL 1: EDIT BIODATA & 12 KELOMPOK PROFIL -->
     <section
       id="panel-edit"
       class="section studio-workspace-section"
       data-studio-panel="edit"
       role="tabpanel"
-      aria-labelledby="tab-edit"
+      aria-label="Kelola Data Profil"
     >
-      <div id="studio-workspace-card" class="studio-mobile-group-picker">
-        <label for="studio-mobile-group-select">Pilih Kelompok Profil</label>
-        <select id="studio-mobile-group-select"></select>
-      </div>
-
-      <div class="studio-edit-layout">
-        <aside class="studio-group-sidebar" aria-label="Navigasi Kelompok Profil">
-          <div class="studio-sidebar-head">Kelompok Profil (13)</div>
-          <div id="studio-group-tabs" class="studio-group-tabs" role="navigation" aria-label="Daftar Kelompok Profil"></div>
-        </aside>
-
-        <div class="studio-editor-main">
-          <div id="studio-active-group-banner" class="studio-active-banner"></div>
-          <div id="studio-group-editor" class="studio-group-editor"></div>
-        </div>
+      <div class="studio-editor-main">
+        <div id="studio-active-group-banner" class="studio-active-banner"></div>
+        <div id="studio-group-editor" class="studio-group-editor"></div>
       </div>
     </section>
 
-    <!-- PANEL 2: SETTINGS VISIBILITAS, PRIVASI & PAGINATION -->
+    <!-- PANEL 2: SETTINGS VISIBILITAS, PRIVASI & TEMA -->
     <section
       id="panel-settings"
       class="section"
       data-studio-panel="settings"
       role="tabpanel"
-      aria-labelledby="tab-settings"
+      aria-label="Visibilitas, Privasi &amp; Tema"
       hidden
     >
       <h2 class="section-title">
         <i data-lucide="sliders-horizontal" class="section-icon" aria-hidden="true"></i>
-        <span>Pengaturan Visibilitas Biodata, Privasi &amp; Pagination</span>
+        <span>Pengaturan Visibilitas Biodata, Privasi &amp; Tema</span>
       </h2>
       <p class="setting-hint">
         Atur kolom biodata mana saja yang tampil di <strong>Profile &amp; Resume</strong> serta <strong>Cover Letter</strong>,
-        bahasa dokumen lamaran, opsi privasi halaman publik, dan jumlah item per halaman pada modal paginasi.
+        tema 4 warna halaman profil, privasi mesin pencari, dan jumlah item per halaman pada modal paginasi.
       </p>
 
-      <div class="pagination-setting-box">
+      <div id="settings-sec-items" class="pagination-setting-box settings-anchor-target">
         <label for="studio-items-per-page">
-          <span>Jumlah Item per Halaman (Pagination Modal)</span>
-          <span class="setting-hint">Nilai standar: 7 item per halaman</span>
+          <span class="settings-item-heading">Jumlah Item</span>
+          <span class="setting-hint">Jumlah item per halaman pada modal paginasi (standar: 7 item)</span>
         </label>
         <input type="number" id="studio-items-per-page" min="1" max="100" value="7" />
       </div>
 
-      <div class="pagination-setting-box">
-        <label for="studio-document-lang">
-          <span>Bahasa Dokumen (Resume &amp; Cover Letter)</span>
-          <span class="setting-hint">Mengatur label heading surat, tanggal, dan salam penutup</span>
-        </label>
-        <select id="studio-document-lang" class="compact-select">
-          <option value="id">Bahasa Indonesia</option>
-          <option value="en">English (International)</option>
-        </select>
-      </div>
-
-      <div class="sub-form-box" style="margin-bottom: 14px;">
-        <div class="theme-settings-header">
-          <h4>Tema, Palet 4 Warna &amp; Nuansa Halaman Profil</h4>
-          <button type="button" id="btn-reset-theme" class="btn-mini">Reset Default</button>
+      <div id="studio-theme-card" class="sub-form-box settings-edit-card settings-anchor-target is-locked" style="margin-bottom: 14px;">
+        <div class="settings-edit-card-head">
+          <div class="settings-edit-title-wrap">
+            <h4>Tema &amp; Palet Warna</h4>
+            <span id="studio-theme-dirty-pill" class="save-dirty-pill" hidden>Mode Edit — Belum Disimpan</span>
+          </div>
+          <div class="settings-edit-actions">
+            <button type="button" id="btn-edit-theme" class="btn-secondary-action btn-sm-action">
+              <i data-lucide="pencil" class="ui-icon" aria-hidden="true"></i>
+              <span>Edit Tema</span>
+            </button>
+            <button type="button" id="btn-save-theme" class="btn-primary btn-sm-action" hidden>
+              <i data-lucide="check" class="ui-icon" aria-hidden="true"></i>
+              <span>Simpan Tema</span>
+            </button>
+            <button type="button" id="btn-cancel-theme" class="btn-secondary-action btn-sm-action" hidden>Batal</button>
+            <button type="button" id="btn-reset-theme" class="btn-mini" hidden>Reset Default</button>
+          </div>
         </div>
         <p class="setting-hint" style="margin-bottom: 12px;">
-          Atur komposisi hingga 4 warna aksen untuk membedakan tiap kelompok bagian profil serta nuansa latar halaman. Pengaturan ini ikut tersimpan di <code>.txt</code> dan link berbagi.
+          Klik <strong>Edit Tema</strong> untuk mengubah preset, nuansa latar, maupun memilih atau mengetik kode hex pada 4 aspek warna. Perubahan baru tersimpan saat klik <strong>Simpan Tema</strong>.
         </p>
         <div class="theme-settings-grid">
           <div>
@@ -243,13 +229,13 @@
           </div>
           <div>
             <span class="theme-field-label">Mode Warna Bagian</span>
-            <select id="studio-theme-color-mode" class="compact-select" style="width: 100%; margin-bottom: 10px;">
+            <select id="studio-theme-color-mode" class="compact-select" style="width: 100%; margin-bottom: 10px;" disabled>
               <option value="multi">4 Warna Beragam (Berbeda per Bagian)</option>
               <option value="single">1 Warna Seragam (Monokrom)</option>
             </select>
             <label style="display:block; font-size:0.85rem; font-weight:600;">
               Nuansa Latar &amp; Hero
-              <select id="studio-theme-surface-tone" class="compact-select" style="width: 100%; margin-top: 6px;">
+              <select id="studio-theme-surface-tone" class="compact-select" style="width: 100%; margin-top: 6px;" disabled>
                 <option value="cool">Cool Slate (Default)</option>
                 <option value="warm">Warm Paper</option>
                 <option value="mint">Soft Mint</option>
@@ -260,66 +246,106 @@
           </div>
         </div>
         <div class="theme-slots-wrap">
-          <span class="theme-field-label">Kustomisasi 4 Warna Bagian</span>
+          <span class="theme-field-label">Kustomisasi 4 Aspek Warna Bagian (Color Picker atau Kode Hex)</span>
           <div id="studio-theme-slots" class="theme-slots-grid">
-            <label class="theme-slot-card">
+            <div class="theme-slot-card">
               <span class="theme-slot-title">Warna 1 · Utama</span>
-              <small class="theme-slot-desc">Hero, Biodata, Bio, Book, Project</small>
+              <small class="theme-slot-desc">Hero, Biodata, Book, Project</small>
               <div class="theme-slot-input-row">
-                <input type="color" id="studio-theme-slot-1" data-theme-slot="accentColor" value="#1d4ed8" />
-                <span id="studio-theme-hex-1" class="theme-slot-hex">#1d4ed8</span>
+                <input type="color" id="studio-theme-slot-1" data-theme-slot="accentColor" value="#1d4ed8" aria-label="Pilih Warna 1 Utama" disabled />
+                <input type="text" id="studio-theme-hex-input-1" data-theme-hex-slot="accentColor" class="theme-slot-hex-input" value="#1d4ed8" maxlength="7" spellcheck="false" aria-label="Kode Hex Warna 1 Utama" disabled />
               </div>
-            </label>
-            <label class="theme-slot-card" data-multi-color-slot="1">
+            </div>
+            <div class="theme-slot-card" data-multi-color-slot="1">
               <span class="theme-slot-title">Warna 2 · Karier &amp; Riset</span>
               <small class="theme-slot-desc">Education, Achievement, Publication, Org</small>
               <div class="theme-slot-input-row">
-                <input type="color" id="studio-theme-slot-2" data-theme-slot="secondaryColor" value="#0f766e" />
-                <span id="studio-theme-hex-2" class="theme-slot-hex">#0f766e</span>
+                <input type="color" id="studio-theme-slot-2" data-theme-slot="secondaryColor" value="#0f766e" aria-label="Pilih Warna 2 Karier dan Riset" disabled />
+                <input type="text" id="studio-theme-hex-input-2" data-theme-hex-slot="secondaryColor" class="theme-slot-hex-input" value="#0f766e" maxlength="7" spellcheck="false" aria-label="Kode Hex Warna 2 Karier dan Riset" disabled />
               </div>
-            </label>
-            <label class="theme-slot-card" data-multi-color-slot="1">
+            </div>
+            <div class="theme-slot-card" data-multi-color-slot="1">
               <span class="theme-slot-title">Warna 3 · Pengalaman</span>
               <small class="theme-slot-desc">Experience, Course, Social</small>
               <div class="theme-slot-input-row">
-                <input type="color" id="studio-theme-slot-3" data-theme-slot="tertiaryColor" value="#6d28d9" />
-                <span id="studio-theme-hex-3" class="theme-slot-hex">#6d28d9</span>
+                <input type="color" id="studio-theme-slot-3" data-theme-slot="tertiaryColor" value="#6d28d9" aria-label="Pilih Warna 3 Pengalaman" disabled />
+                <input type="text" id="studio-theme-hex-input-3" data-theme-hex-slot="tertiaryColor" class="theme-slot-hex-input" value="#6d28d9" maxlength="7" spellcheck="false" aria-label="Kode Hex Warna 3 Pengalaman" disabled />
               </div>
-            </label>
-            <label class="theme-slot-card" data-multi-color-slot="1">
+            </div>
+            <div class="theme-slot-card" data-multi-color-slot="1">
               <span class="theme-slot-title">Warna 4 · Keahlian</span>
               <small class="theme-slot-desc">Skill, Language, Interest</small>
               <div class="theme-slot-input-row">
-                <input type="color" id="studio-theme-slot-4" data-theme-slot="quaternaryColor" value="#b45309" />
-                <span id="studio-theme-hex-4" class="theme-slot-hex">#b45309</span>
+                <input type="color" id="studio-theme-slot-4" data-theme-slot="quaternaryColor" value="#b45309" aria-label="Pilih Warna 4 Keahlian" disabled />
+                <input type="text" id="studio-theme-hex-input-4" data-theme-hex-slot="quaternaryColor" class="theme-slot-hex-input" value="#b45309" maxlength="7" spellcheck="false" aria-label="Kode Hex Warna 4 Keahlian" disabled />
               </div>
-            </label>
+            </div>
           </div>
           <div id="studio-theme-live-preview" class="theme-live-preview" aria-label="Pratinjau komposisi 4 warna"></div>
         </div>
       </div>
 
-      <div class="sub-form-box" style="margin-bottom: 14px;">
-        <h4>Privasi Mesin Pencari</h4>
-        <div class="studio-form-grid">
-          <label class="checkbox-inline">
-            <input type="checkbox" id="studio-noindex-toggle" />
-            Tambahkan meta robots <code>noindex</code> pada halaman publik agar tidak diindeks mesin pencari
-          </label>
+      <div id="studio-privacy-card" class="sub-form-box settings-edit-card settings-anchor-target is-locked" style="margin-bottom: 14px;">
+        <div class="settings-edit-card-head">
+          <div class="settings-edit-title-wrap">
+            <h4>Privasi Mesin Pencari</h4>
+            <span id="studio-privacy-status-pill" class="privacy-status-pill is-public">Terindex Publik</span>
+            <span id="studio-privacy-dirty-pill" class="save-dirty-pill" hidden>Mode Edit — Belum Disimpan</span>
+          </div>
+          <div class="settings-edit-actions">
+            <button type="button" id="btn-edit-privacy" class="btn-secondary-action btn-sm-action">
+              <i data-lucide="pencil" class="ui-icon" aria-hidden="true"></i>
+              <span>Edit Privasi</span>
+            </button>
+            <button type="button" id="btn-save-privacy" class="btn-primary btn-sm-action" hidden>
+              <i data-lucide="check" class="ui-icon" aria-hidden="true"></i>
+              <span>Simpan Privasi</span>
+            </button>
+            <button type="button" id="btn-cancel-privacy" class="btn-secondary-action btn-sm-action" hidden>Batal</button>
+          </div>
         </div>
+        <label class="privacy-toggle-row" for="studio-noindex-toggle">
+          <input type="checkbox" id="studio-noindex-toggle" disabled />
+          <span class="privacy-toggle-copy">
+            <strong>Tambahkan meta robots <code>noindex</code> pada halaman publik</strong>
+            <small>Menginstruksikan mesin pencari (Google, Bing, dll.) agar tidak mengindeks halaman profil publik Anda.</small>
+          </span>
+        </label>
       </div>
 
-      <div class="settings-table-wrap">
-        <table class="settings-table">
-          <thead>
-            <tr>
-              <th>Item Biodata</th>
-              <th class="col-center">Profile &amp; Resume</th>
-              <th class="col-center">Cover Letter</th>
-            </tr>
-          </thead>
-          <tbody id="settings-biodata-tbody"></tbody>
-        </table>
+      <div id="studio-visibility-card" class="sub-form-box settings-edit-card settings-anchor-target is-locked">
+        <div class="settings-edit-card-head">
+          <div class="settings-edit-title-wrap">
+            <h4>Visibilitas Kolom Biodata</h4>
+            <span id="studio-visibility-dirty-pill" class="save-dirty-pill" hidden>Mode Edit — Belum Disimpan</span>
+          </div>
+          <div class="settings-edit-actions">
+            <button type="button" id="btn-edit-visibility" class="btn-secondary-action btn-sm-action">
+              <i data-lucide="pencil" class="ui-icon" aria-hidden="true"></i>
+              <span>Edit Visibilitas</span>
+            </button>
+            <button type="button" id="btn-save-visibility" class="btn-primary btn-sm-action" hidden>
+              <i data-lucide="check" class="ui-icon" aria-hidden="true"></i>
+              <span>Simpan Visibilitas</span>
+            </button>
+            <button type="button" id="btn-cancel-visibility" class="btn-secondary-action btn-sm-action" hidden>Batal</button>
+          </div>
+        </div>
+        <p class="setting-hint">
+          Klik <strong>Edit Visibilitas</strong> untuk mencentang kolom biodata yang ingin ditampilkan pada <strong>Profile &amp; Resume</strong> serta <strong>Cover Letter</strong>, lalu klik <strong>Simpan Visibilitas</strong>.
+        </p>
+        <div class="settings-table-wrap">
+          <table class="settings-table">
+            <thead>
+              <tr>
+                <th>Item Biodata</th>
+                <th class="col-center">Profile &amp; Resume</th>
+                <th class="col-center">Cover Letter</th>
+              </tr>
+            </thead>
+            <tbody id="settings-biodata-tbody"></tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -329,7 +355,7 @@
       class="section"
       data-studio-panel="resume"
       role="tabpanel"
-      aria-labelledby="tab-resume"
+      aria-label="Resume"
       hidden
     >
       <div class="doc-toolbar">
@@ -340,6 +366,13 @@
           </h2>
         </div>
         <div class="doc-toolbar-controls">
+          <label class="inline-select-label">
+            <span>Bahasa:</span>
+            <select id="resume-lang-select">
+              <option value="id">Indonesia</option>
+              <option value="en">English</option>
+            </select>
+          </label>
           <label class="inline-select-label">
             <span>Template:</span>
             <select id="resume-template-select">
@@ -362,7 +395,7 @@
       class="section"
       data-studio-panel="cover-letter"
       role="tabpanel"
-      aria-labelledby="tab-cover-letter"
+      aria-label="Cover Letter"
       hidden
     >
       <div class="doc-toolbar">
@@ -373,6 +406,13 @@
           </h2>
         </div>
         <div class="doc-toolbar-controls">
+          <label class="inline-select-label">
+            <span>Bahasa:</span>
+            <select id="cover-letter-lang-select">
+              <option value="id">Indonesia</option>
+              <option value="en">English</option>
+            </select>
+          </label>
           <label class="inline-select-label">
             <span>Template:</span>
             <select id="cover-letter-template-select">
@@ -408,7 +448,7 @@
             </label>
             <label class="checkbox-inline full-span">
               <input type="checkbox" name="includeSignature" checked />
-              Sertakan Tanda Tangan (Signature dari Bio)
+              Sertakan Tanda Tangan (Signature dari Biodata)
             </label>
 
             <div class="full-span cl-helper-bar">
@@ -430,6 +470,7 @@
             </label>
             <div class="full-span form-actions">
               <button type="submit" class="btn-primary">Simpan Cover Letter</button>
+              <span id="studio-cl-dirty-pill" class="save-dirty-pill" hidden>Ada perubahan belum disimpan</span>
             </div>
           </form>
         </div>
@@ -440,70 +481,258 @@
       </div>
     </section>
 
-    <!-- KARTU BOOKMARK / SNAPSHOT LOKAL + BACKUP/RESTORE .TXT + SHAREABLE LINK -->
-    <section id="studio-bookmarks-card" class="section studio-data-section">
-      <h2 class="section-title">
-        <i data-lucide="bookmark" class="section-icon" aria-hidden="true"></i>
-        <span>Bookmark Profil Lokal, Backup/Restore .txt &amp; Shareable Link</span>
-      </h2>
+  </main>
 
-      <div class="studio-data-grid">
-        <!-- Bookmark / Snapshot Profil di localStorage -->
-        <div class="data-card-box">
-          <h3>Bookmark / Snapshot Profil (Lokal)</h3>
-          <p class="setting-hint">Simpan beberapa versi profil di browser perangkat ini untuk dipanggil cepat.</p>
-          <div class="bookmark-create-row">
-            <input
-              type="text"
-              id="bookmark-label-input"
-              placeholder="Label snapshot (misal: Lamaran IT / Profil Utama)"
-            />
-            <button type="button" id="btn-save-bookmark" class="btn-primary">Simpan Bookmark</button>
+  <!-- Floating Side Panel Kiri Bawah: Kelompok Profil / Navigasi Pengaturan -->
+  <aside
+    id="studio-floating-groups"
+    class="floating-toc studio-floating-panel studio-floating-left is-faded"
+    aria-label="Pilih Kelompok Profil"
+  >
+    <div class="toc-header">
+      <button
+        type="button"
+        id="studio-floating-groups-toggle"
+        class="toc-mobile-btn"
+        aria-expanded="false"
+        aria-controls="studio-floating-groups-list"
+        title="Pilih Kelompok Profil"
+      >
+        <i data-lucide="list" class="ui-icon" aria-hidden="true"></i>
+        <span id="studio-floating-group-label">Biodata</span>
+      </button>
+    </div>
+    <ul id="studio-floating-groups-list" class="toc-list"></ul>
+  </aside>
+
+  <!-- Floating Side Panel Kanan Bawah: Menu Tab Utama Studio -->
+  <aside
+    id="studio-floating-tabs"
+    class="floating-toc studio-floating-panel studio-floating-right is-faded"
+    aria-label="Navigasi Workspace Studio"
+  >
+    <div class="toc-header">
+      <button
+        type="button"
+        id="studio-floating-tabs-toggle"
+        class="toc-mobile-btn"
+        aria-expanded="false"
+        aria-controls="studio-floating-tabs-list"
+        title="Pilih Mode Kerja Studio"
+      >
+        <i data-lucide="layers" class="ui-icon" aria-hidden="true"></i>
+        <span id="studio-floating-tab-label">Kelola Data Profil</span>
+      </button>
+    </div>
+    <ul id="studio-floating-tabs-list" class="toc-list" role="tablist" aria-label="Mode Kerja Studio">
+      <li>
+        <button type="button" id="tab-edit" class="toc-link studio-floating-link is-active" data-studio-tab="edit" role="tab" aria-selected="true" aria-controls="panel-edit">
+          <i data-lucide="layers" class="toc-icon" aria-hidden="true"></i>
+          <span>Kelola Data Profil</span>
+        </button>
+      </li>
+      <li>
+        <button type="button" id="tab-settings" class="toc-link studio-floating-link" data-studio-tab="settings" role="tab" aria-selected="false" aria-controls="panel-settings">
+          <i data-lucide="sliders-horizontal" class="toc-icon" aria-hidden="true"></i>
+          <span>Visibilitas, Privasi &amp; Tema</span>
+        </button>
+      </li>
+      <li>
+        <button type="button" id="tab-resume" class="toc-link studio-floating-link" data-studio-tab="resume" role="tab" aria-selected="false" aria-controls="panel-resume">
+          <i data-lucide="file-text" class="toc-icon" aria-hidden="true"></i>
+          <span>Resume</span>
+        </button>
+      </li>
+      <li>
+        <button type="button" id="tab-cover-letter" class="toc-link studio-floating-link" data-studio-tab="cover-letter" role="tab" aria-selected="false" aria-controls="panel-cover-letter">
+          <i data-lucide="mail-check" class="toc-icon" aria-hidden="true"></i>
+          <span>Cover Letter</span>
+        </button>
+      </li>
+    </ul>
+  </aside>
+
+  <!-- POP-UP MODAL 1: BOOKMARK / SNAPSHOT PROFIL (MAKSIMAL 7 PROFIL) -->
+  <div
+    id="studio-bookmark-modal"
+    class="pg-modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="bm-modal-title"
+    hidden
+  >
+    <div class="pg-modal-card studio-modal-card">
+      <div class="pg-modal-header">
+        <div class="pg-modal-title-wrap">
+          <i data-lucide="bookmark" class="section-icon" aria-hidden="true"></i>
+          <div>
+            <div class="modal-title-badge-row">
+              <h2 id="bm-modal-title">Bookmark / Snapshot Profil</h2>
+              <span id="bm-slot-counter" class="slot-counter-badge">0 / 7 Terpakai</span>
+            </div>
+            <p class="pg-modal-subtitle">Simpan maksimal 7 versi profil di penyimpanan lokal perangkat ini untuk dipanggil cepat.</p>
           </div>
-          <div id="studio-bookmarks-list" class="bookmarks-list"></div>
+        </div>
+        <button type="button" id="bm-modal-close" class="pg-modal-close" data-close-studio-modal="bookmark" aria-label="Tutup modal bookmark">&times;</button>
+      </div>
+      <div class="pg-modal-body">
+        <div class="bookmark-create-row">
+          <input
+            type="text"
+            id="bookmark-label-input"
+            placeholder="Label snapshot (misal: Lamaran IT / Profil Utama)"
+          />
+          <button type="button" id="btn-save-bookmark" class="btn-primary">Simpan Bookmark</button>
         </div>
 
-        <!-- Backup/Restore .txt & Shareable Link (#data=) -->
-        <div class="data-card-box">
-          <h3>Backup / Restore .txt &amp; Shareable Link</h3>
-          <p class="setting-hint">
-            Pilih mode ekspor agar data tersembunyi tidak ikut terekspos pada tautan/file publik.
-          </p>
+        <div id="bm-process-status" class="process-status-box" hidden aria-live="polite"></div>
 
+        <div id="studio-bookmarks-list" class="bookmarks-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- POP-UP MODAL 2: BACKUP / RESTORE .TXT & SHAREABLE LINK -->
+  <div
+    id="studio-backup-modal"
+    class="pg-modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="backup-modal-title"
+    hidden
+  >
+    <div class="pg-modal-card studio-modal-card">
+      <div class="pg-modal-header">
+        <div class="pg-modal-title-wrap">
+          <i data-lucide="folder-sync" class="section-icon" aria-hidden="true"></i>
+          <div>
+            <h2 id="backup-modal-title">Backup / Restore .txt &amp; Shareable Link</h2>
+            <p class="pg-modal-subtitle">Export/Import file <code>.txt</code> (import otomatis menjadi Bookmark lokal) serta salin tautan berbagi.</p>
+          </div>
+        </div>
+        <button type="button" id="backup-modal-close" class="pg-modal-close" data-close-studio-modal="backup" aria-label="Tutup modal backup dan share">&times;</button>
+      </div>
+      <div class="pg-modal-body studio-modal-stack">
+
+        <div class="data-card-box">
+          <h3>Pengaturan Privasi Ekspor &amp; Share Link</h3>
           <div class="studio-form-grid" style="margin-bottom: 10px;">
             <label>Mode Ekspor / Tautan Berbagi
               <select id="export-privacy-mode">
-                <option value="public">Ekspor Publik (Buang field tersembunyi &amp; draf Cover Letter)</option>
-                <option value="full">Ekspor Lengkap / Backup Pribadi (Semua field)</option>
+                <option value="public">Publik / GitHub (profile.txt — buang field tersembunyi &amp; Cover Letter)</option>
+                <option value="full">Backup Lengkap Pribadi (profile-backup-full.txt — semua field)</option>
               </select>
             </label>
             <label class="checkbox-inline">
               <input type="checkbox" id="share-strip-base64" checked />
-              Buang gambar base64 dari tautan agar URL tetap ringkas
+              Buang gambar base64 dari URL Share Link agar tautan tetap ringkas
             </label>
           </div>
+          <p id="share-privacy-warning" class="privacy-alert-text" role="note" style="margin-bottom: 0;"></p>
+        </div>
 
-          <p id="share-privacy-warning" class="privacy-alert-text" role="note"></p>
-
+        <div class="data-card-box">
+          <h3>Export &amp; Import File .txt</h3>
+          <p class="setting-hint">
+            Gunakan <strong>Export File .txt</strong> untuk mengunduh cadangan atau file <code>profile.txt</code> GitHub. File yang di-<strong>Import</strong> otomatis tersimpan di penyimpanan lokal dan ditambahkan ke daftar <strong>Bookmark</strong>.
+          </p>
           <div class="portability-actions">
-            <button type="button" id="btn-export-txt" class="btn-secondary-action">Download .txt</button>
-            <button type="button" id="btn-export-github-profile" class="btn-secondary-action" title="Unduh profile.txt versi publik siap upload ke GitHub Pages">Export profile.txt (GitHub)</button>
-            <label class="btn-secondary-action file-upload-label">
-              <span>Restore dari .txt</span>
+            <button type="button" id="btn-export-txt" class="btn-secondary-action">
+              <i data-lucide="download" class="ui-icon" aria-hidden="true"></i>
+              <span>Export File .txt</span>
+            </button>
+            <label class="btn-primary file-upload-label" id="lbl-import-txt">
+              <i data-lucide="upload" class="ui-icon" aria-hidden="true"></i>
+              <span>Import File .txt</span>
               <input type="file" id="input-import-txt" accept=".txt,application/json" hidden />
             </label>
-            <button type="button" id="btn-generate-share-link" class="btn-primary">Generate Share Link</button>
           </div>
+          <div id="backup-process-status" class="process-status-box" hidden aria-live="polite"></div>
+        </div>
 
-          <div class="share-link-box">
-            <input type="text" id="share-link-output" readonly placeholder="Tautan berbagi (#data=...) akan muncul di sini" />
-            <p id="share-link-meta" class="setting-hint" style="margin-top: 6px; margin-bottom: 0;"></p>
+        <div class="data-card-box">
+          <h3>Shareable Link (#data=)</h3>
+          <p class="setting-hint">
+            Tautan selalu diperbarui otomatis sesuai mode privasi di atas. Klik <strong>Copy URL Link</strong> untuk menyalin.
+          </p>
+          <div class="share-link-row">
+            <input type="text" id="share-link-output" readonly aria-label="URL Shareable Link" placeholder="Memuat tautan berbagi..." />
+            <button type="button" id="btn-copy-share-link" class="btn-primary">
+              <i data-lucide="copy" class="ui-icon" aria-hidden="true"></i>
+              <span>Copy URL Link</span>
+            </button>
+            <a id="btn-open-share-link" class="btn-secondary-action" href="#" target="_blank" rel="noopener noreferrer" title="Buka tautan berbagi di tab baru">
+              <i data-lucide="external-link" class="ui-icon" aria-hidden="true"></i>
+              <span>Buka</span>
+            </a>
+          </div>
+          <p id="share-link-meta" class="setting-hint" style="margin-top: 8px; margin-bottom: 0;"></p>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- POP-UP MODAL 3: TAMBAH / EDIT ITEM KELOMPOK PROFIL -->
+  <div
+    id="studio-item-modal"
+    class="pg-modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="item-modal-title"
+    hidden
+  >
+    <div class="pg-modal-card studio-modal-card studio-item-modal-card">
+      <div class="pg-modal-header">
+        <div class="pg-modal-title-wrap">
+          <span id="item-modal-icon-slot" class="item-modal-icon-slot" aria-hidden="true"></span>
+          <div>
+            <div class="modal-title-badge-row">
+              <h2 id="item-modal-title">Tambah Item</h2>
+              <span id="studio-item-dirty-pill" class="save-dirty-pill" hidden>Ada perubahan belum disimpan</span>
+            </div>
+            <p id="item-modal-subtitle" class="pg-modal-subtitle">Isi detail item lalu klik Simpan agar masuk ke ruang kerja aktif.</p>
           </div>
         </div>
+        <button type="button" id="item-modal-close" class="pg-modal-close" data-close-studio-modal="item" aria-label="Tutup modal form item">&times;</button>
       </div>
-    </section>
+      <div id="studio-item-modal-body" class="pg-modal-body"></div>
+    </div>
+  </div>
 
-  </main>
+  <!-- POP-UP MODAL 4: KONFIRMASI HAPUS / AKSI DESTRUKTIF -->
+  <div
+    id="studio-confirm-modal"
+    class="pg-modal-backdrop pg-confirm-backdrop"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="confirm-modal-title"
+    aria-describedby="confirm-modal-message"
+    hidden
+  >
+    <div class="pg-modal-card pg-confirm-card">
+      <div class="pg-modal-header">
+        <div class="pg-modal-title-wrap">
+          <span class="confirm-icon-badge" aria-hidden="true">
+            <i data-lucide="alert-triangle" class="ui-icon" aria-hidden="true"></i>
+          </span>
+          <div>
+            <h2 id="confirm-modal-title">Konfirmasi Hapus</h2>
+            <p class="pg-modal-subtitle">Pastikan tindakan ini sesuai sebelum melanjutkan.</p>
+          </div>
+        </div>
+        <button type="button" id="confirm-modal-close" class="pg-modal-close" aria-label="Batal dan tutup konfirmasi">&times;</button>
+      </div>
+      <div class="pg-modal-body">
+        <p id="confirm-modal-message" class="confirm-modal-message"></p>
+        <div id="confirm-modal-target" class="confirm-modal-target" hidden></div>
+        <div class="confirm-modal-actions">
+          <button type="button" id="btn-confirm-cancel" class="btn-secondary-action">Batal</button>
+          <button type="button" id="btn-confirm-accept" class="btn-danger-solid">Ya, Hapus</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Toast / Notifikasi Non-Blocking -->
   <div id="app-toast" class="app-toast" role="status" aria-live="polite" hidden></div>
