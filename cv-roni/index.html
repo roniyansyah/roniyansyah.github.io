@@ -233,6 +233,203 @@
     </div>
   </div>
 
+  <!-- Modal Pratinjau Siap Cetak A4 (Print to PDF) -->
+  <div
+    id="profile-print-modal"
+    class="pg-modal-backdrop print-modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="profile-print-modal-title"
+    hidden
+  >
+    <div
+      id="profile-print-modal-card"
+      class="pg-modal-card print-preview-modal-card"
+      data-mobile-tab="preview"
+    >
+      <div class="pg-modal-header print-modal-header">
+        <div class="pg-modal-title-wrap">
+          <i data-lucide="printer" class="section-icon" aria-hidden="true"></i>
+          <div>
+            <h2 id="profile-print-modal-title">Pratinjau Siap Cetak (PDF / A4)</h2>
+            <p id="profile-print-modal-subtitle" class="pg-modal-subtitle">Semua bagian dan item siap dicetak tanpa terpotong.</p>
+          </div>
+        </div>
+        <button type="button" id="profile-print-modal-close" class="pg-modal-close" aria-label="Tutup pratinjau cetak">&times;</button>
+      </div>
+
+      <div id="print-mobile-tabs" class="print-mobile-tabs" role="tablist" aria-label="Navigasi pratinjau cetak">
+        <button type="button" class="print-mobile-tab-btn is-active" data-print-mobile-tab="preview" role="tab" aria-selected="true">
+          <i data-lucide="file-text" class="ui-icon" aria-hidden="true"></i>
+          <span id="print-mobile-tab-preview-label">Pratinjau A4</span>
+        </button>
+        <button type="button" class="print-mobile-tab-btn" data-print-mobile-tab="settings" role="tab" aria-selected="false">
+          <i data-lucide="sliders-horizontal" class="ui-icon" aria-hidden="true"></i>
+          <span>Font &amp; Margin</span>
+        </button>
+        <button type="button" class="print-mobile-tab-btn" data-print-mobile-tab="content" role="tab" aria-selected="false">
+          <i data-lucide="list-checks" class="ui-icon" aria-hidden="true"></i>
+          <span>Pilih Isi</span>
+        </button>
+      </div>
+
+      <div id="print-preview-workspace" class="print-preview-workspace">
+        <aside id="print-controls-sidebar" class="print-controls-sidebar" aria-label="Pengaturan cetak A4">
+          <section id="print-settings-card" class="print-sidebar-card" data-tab-panel="settings">
+            <h3 class="print-sidebar-card-title">Tipografi &amp; Margin A4</h3>
+            <div class="print-sidebar-grid-2">
+              <label class="print-ctrl-field">
+                <span>Jenis Font</span>
+                <select id="print-opt-font" aria-label="Jenis font cetak PDF">
+                  <option value="arial" selected>Arial</option>
+                  <option value="calibri">Calibri</option>
+                  <option value="times">Times New Roman</option>
+                </select>
+              </label>
+              <label class="print-ctrl-field">
+                <span>Margin A4</span>
+                <div class="print-input-unit">
+                  <input
+                    type="number"
+                    id="print-opt-margin"
+                    min="4"
+                    max="35"
+                    step="1"
+                    value="12"
+                    aria-label="Margin kertas A4 dalam satuan milimeter"
+                  />
+                  <span class="print-unit-suffix">mm</span>
+                </div>
+              </label>
+            </div>
+
+            <div class="print-sidebar-sublabel">Ukuran Font Resume (pt)</div>
+            <div class="print-font-sizes-group" role="group" aria-label="Ukuran Font Resume (pt)">
+              <label class="print-ctrl-field print-fs-field">
+                <span>Heading</span>
+                <div class="print-input-unit">
+                  <input
+                    type="number"
+                    id="print-opt-fs-heading"
+                    min="10"
+                    max="36"
+                    step="0.5"
+                    value="18"
+                    aria-label="Ukuran font Heading (pt)"
+                  />
+                  <span class="print-unit-suffix">pt</span>
+                </div>
+              </label>
+              <label class="print-ctrl-field print-fs-field">
+                <span>Sub Heading</span>
+                <div class="print-input-unit">
+                  <input
+                    type="number"
+                    id="print-opt-fs-subheading"
+                    min="8"
+                    max="24"
+                    step="0.5"
+                    value="11.5"
+                    aria-label="Ukuran font Sub Heading (pt)"
+                  />
+                  <span class="print-unit-suffix">pt</span>
+                </div>
+              </label>
+              <label class="print-ctrl-field print-fs-field">
+                <span>Body</span>
+                <div class="print-input-unit">
+                  <input
+                    type="number"
+                    id="print-opt-fs-body"
+                    min="7"
+                    max="18"
+                    step="0.5"
+                    value="9.5"
+                    aria-label="Ukuran font Body (pt)"
+                  />
+                  <span class="print-unit-suffix">pt</span>
+                </div>
+              </label>
+              <label class="print-ctrl-field print-fs-field">
+                <span>Sub Body</span>
+                <div class="print-input-unit">
+                  <input
+                    type="number"
+                    id="print-opt-fs-subbody"
+                    min="6"
+                    max="15"
+                    step="0.5"
+                    value="8.2"
+                    aria-label="Ukuran font Sub Body (pt)"
+                  />
+                  <span class="print-unit-suffix">pt</span>
+                </div>
+              </label>
+            </div>
+
+            <div class="print-modal-options">
+              <label class="print-opt-check">
+                <input type="checkbox" id="print-opt-images" checked />
+                <span>Foto &amp; Gambar</span>
+              </label>
+              <label class="print-opt-check">
+                <input type="checkbox" id="print-opt-urls" checked />
+                <span>URL Tautan</span>
+              </label>
+            </div>
+          </section>
+
+          <section id="print-content-card" class="print-sidebar-card" data-tab-panel="content">
+            <h3 class="print-sidebar-card-title">Pemotongan &amp; Pilihan Isi</h3>
+            <div class="print-mode-segmented" role="group" aria-label="Mode pemotongan dan pilihan isi cetak A4">
+              <button type="button" class="print-mode-seg-btn is-active" data-print-break-mode="auto">
+                Otomatis (Jaga Kartu)
+              </button>
+              <button type="button" class="print-mode-seg-btn" data-print-break-mode="custom">
+                Custom (Pilih Bagian &amp; Item)
+              </button>
+            </div>
+
+            <p id="print-auto-hint" class="print-mode-hint">
+              Seluruh bagian dan item otomatis dicetak dengan menjaga kartu tetap utuh tanpa terpotong di batas halaman A4.
+            </p>
+
+            <div id="print-custom-panel" class="print-custom-panel" hidden>
+              <div class="print-custom-panel-head">
+                <p id="print-custom-summary" class="print-custom-summary">Semua bagian &amp; item aktif</p>
+                <div class="print-custom-panel-actions">
+                  <button type="button" id="btn-print-custom-select-all" class="btn-mini">Pilih Semua</button>
+                  <button type="button" id="btn-print-custom-clear-all" class="btn-mini">Kosongkan</button>
+                </div>
+              </div>
+              <div id="print-custom-list" class="print-custom-list"></div>
+            </div>
+          </section>
+        </aside>
+
+        <div id="profile-print-preview-scroll" class="print-preview-scroll" data-tab-panel="preview">
+          <div id="profile-print-preview-sheet" class="a4-pages-stack"></div>
+        </div>
+      </div>
+
+      <div class="print-modal-footer-bar">
+        <div class="print-footer-left">
+          <button type="button" id="btn-print-reset-breaks" class="btn-mini" hidden>Reset Potongan Halaman</button>
+        </div>
+        <div class="print-modal-actions">
+          <button type="button" id="btn-print-modal-cancel" class="btn-secondary-action btn-sm-action">Tutup</button>
+          <button type="button" id="btn-print-modal-execute" class="btn-primary btn-sm-action">
+            <i data-lucide="printer" class="ui-icon" aria-hidden="true"></i>
+            <span>Cetak / Simpan PDF (A4)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Kontainer Khusus Cetak A4 (Tidak mengubah halaman profil utama) -->
+  <div id="profile-print-sheet" class="profile-print-only-sheet print-sheet-surface" aria-hidden="true"></div>
+
   <!-- Toast / Notifikasi Non-Blocking -->
   <div id="app-toast" class="app-toast" role="status" aria-live="polite" hidden></div>
 

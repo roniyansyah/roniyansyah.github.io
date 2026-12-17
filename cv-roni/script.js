@@ -32,7 +32,25 @@
     modalPage: 1,
     modalSearchQuery: "",
     modalTriggerEl: null,
-    lightboxTriggerEl: null
+    lightboxTriggerEl: null,
+    printTriggerEl: null,
+    printIncludeImages: true,
+    printIncludeUrls: true,
+    printFontFamily: "arial",
+    printFontSizes: {
+      heading: 18,
+      subHeading: 11.5,
+      body: 9.5,
+      subBody: 8.2
+    },
+    printMarginMm: 12,
+    printBreakMode: "auto",
+    printManualBreaks: {},
+    printExcludedSections: {},
+    printExcludedItems: {},
+    printMobileTab: "preview",
+    printExpandedCustomSections: {},
+    savedPrintTitle: null
   };
 
   const studioUiState = {
@@ -66,7 +84,8 @@
       item: null,
       coverLetter: null
     },
-    draftBannerDismissedSession: false
+    draftBannerDismissedSession: false,
+    savedPrintTitle: null
   };
 
   let scrollSpyBound = false;
@@ -575,11 +594,19 @@
       APP().checkDefaultProfileUpdate().then((res) => {
         if (!res || !res.hasUpdate) return;
         banner.hidden = false;
-        textEl.textContent = "Tersedia pembaruan pada ./profile.txt yang lebih baru dari data lokal Anda.";
-        actionsEl.innerHTML = `<button type="button" id="btn-load-remote-profile" class="btn-banner btn-banner-primary">Muat Versi Baru</button>`;
+        const versionNote = res.remoteVersionLabel ? ` (${res.remoteVersionLabel})` : "";
+        textEl.textContent = `Tersedia pembaruan pada ./profile.txt${versionNote} yang lebih baru dari data lokal Anda.`;
+        actionsEl.innerHTML = `
+          <button type="button" id="btn-load-remote-profile" class="btn-banner btn-banner-primary">Muat Versi Baru</button>
+          <button type="button" id="btn-dismiss-remote-update" class="btn-banner btn-banner-outline">Abaikan Versi Ini</button>
+        `;
         const btnLoad = document.getElementById("btn-load-remote-profile");
         if (btnLoad) {
           btnLoad.addEventListener("click", () => {
+            studioUiState.editingItemId = null;
+            studioUiState.coverLetterDraft = null;
+            studioUiState.forceEditorRender = true;
+            clearFormDirty(null, true);
             APP().saveAutoBackup("before-remote-update");
             APP().setState(res.remoteState, {
               persist: true,
@@ -588,6 +615,16 @@
             });
             banner.hidden = true;
             showToast("Data diperbarui dari ./profile.txt (backup lama tersimpan).");
+          });
+        }
+        const btnDismiss = document.getElementById("btn-dismiss-remote-update");
+        if (btnDismiss) {
+          btnDismiss.addEventListener("click", () => {
+            if (typeof APP().dismissServerVersion === "function") {
+              APP().dismissServerVersion(res.remoteVersion);
+            }
+            banner.hidden = true;
+            showToast("Notifikasi pembaruan versi ini disembunyikan.");
           });
         }
       }).catch(() => {});
@@ -1506,6 +1543,7 @@
                   <div class="social-card-text">
                     <span class="social-platform">${escapeHtml(soc.platform || "")}</span>
                     <span class="social-handle">${escapeHtml(soc.username || "")}</span>
+                    <span class="social-print-url">${escapeHtml(safeUrl)}</span>
                   </div>
                 </div>
                 ${iconTag("arrow-up-right", "ui-icon social-arrow")}
@@ -1536,7 +1574,7 @@
     return items.length > 0;
   }
 
-  function renderSingleSectionHtml(sectionKey, state) {
+  function renderSingleSectionHtml(sectionKey, state, options = {}) {
     const sec = state.profile[sectionKey];
     const meta = APP().SECTION_META[sectionKey];
     if (!sec || !meta) return "";
@@ -1549,21 +1587,29 @@
     const iconName = sec.icon || meta.icon;
     const title = meta.title;
     const itemsPerPage = APP().getItemsPerPage(state);
+    const printAll = Boolean(options.printAll);
 
     const totalCount = allItems.length;
-    const visibleItems = allItems.slice(0, itemsPerPage);
-    const hasMore = allItems.length > itemsPerPage;
+    const visibleItems = printAll ? allItems : allItems.slice(0, itemsPerPage);
+    const hasMore = !printAll && allItems.length > itemsPerPage;
 
     const bodyHtml = renderSectionItemsMarkup(sectionKey, visibleItems, state);
 
     const countBadge = `<span class="section-count-badge">${totalCount}</span>`;
 
+    const remainingCount = Math.max(0, allItems.length - visibleItems.length);
     const loadMoreBtnHtml = hasMore
       ? `
         <div class="section-load-more-bar">
-          <button type="button" class="btn-load-more-modal" data-open-pagination-modal="${escapeHtml(sectionKey)}">
-            <span>Load More (${allItems.length} item &bull; Halaman 1/${Math.ceil(allItems.length / itemsPerPage)})</span>
-            <i data-lucide="arrow-up-right" class="ui-icon"></i>
+          <button
+            type="button"
+            class="btn-load-more-modal"
+            data-open-pagination-modal="${escapeHtml(sectionKey)}"
+            title="Lihat semua ${allItems.length} item (${Math.ceil(allItems.length / itemsPerPage)} halaman)"
+          >
+            <span>Load More</span>
+            <span class="load-more-count-pill">+${remainingCount} &bull; ${allItems.length}</span>
+            <i data-lucide="chevron-right" class="ui-icon" aria-hidden="true"></i>
           </button>
         </div>
       `
@@ -1592,7 +1638,7 @@
     `;
   }
 
-  function renderProfileSections(state) {
+  function renderProfileSections(state, options = {}) {
     const container = document.getElementById("profile-sections-container");
     if (!container) return;
 
@@ -1603,7 +1649,7 @@
     if (desktopNavLink) desktopNavLink.textContent = navLabel;
     if (mobileNavLink) mobileNavLink.textContent = navLabel;
 
-    container.innerHTML = visibleSections.map((key) => renderSingleSectionHtml(key, state)).join("");
+    container.innerHTML = visibleSections.map((key) => renderSingleSectionHtml(key, state, options)).join("");
     refreshIcons(container);
   }
 
@@ -2145,9 +2191,286 @@
       btn.dataset.bound = "1";
       btn.addEventListener("click", () => {
         toggleMenu(false);
-        global.print();
+        openProfilePrintPreviewModal(btn);
       });
     });
+
+    const printModal = document.getElementById("profile-print-modal");
+    if (printModal && !printModal.dataset.bound) {
+      printModal.dataset.bound = "1";
+      printModal.addEventListener("click", (e) => {
+        if (
+          e.target === printModal ||
+          e.target.closest("#profile-print-modal-close") ||
+          e.target.closest("#btn-print-modal-cancel")
+        ) {
+          closeProfilePrintPreviewModal();
+          return;
+        }
+        const mobileTabBtn = e.target.closest(".print-mobile-tab-btn[data-print-mobile-tab]");
+        if (mobileTabBtn) {
+          const tabName = mobileTabBtn.getAttribute("data-print-mobile-tab");
+          if (tabName) {
+            setPrintMobileTab(tabName);
+          }
+          return;
+        }
+        const modeSegBtn = e.target.closest(".print-mode-seg-btn[data-print-break-mode]");
+        if (modeSegBtn) {
+          const modeVal = modeSegBtn.getAttribute("data-print-break-mode") === "custom" ? "custom" : "auto";
+          if (profileUiState.printBreakMode !== modeVal) {
+            profileUiState.printBreakMode = modeVal;
+            if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
+          } else {
+            renderCustomPrintPanel(APP()?.getState());
+          }
+          return;
+        }
+        if (e.target.closest("#btn-print-modal-execute")) {
+          triggerPrintDialog();
+          return;
+        }
+        const breakBtn = e.target.closest(".a4-section-break-btn[data-break-section], .print-custom-break-pill[data-custom-break]");
+        if (breakBtn) {
+          const secKey = breakBtn.getAttribute("data-break-section") || breakBtn.getAttribute("data-custom-break");
+          if (secKey && APP()) {
+            const nextBreak = !Boolean(profileUiState.printManualBreaks[secKey]);
+            if (nextBreak) {
+              profileUiState.printManualBreaks[secKey] = true;
+            } else {
+              delete profileUiState.printManualBreaks[secKey];
+            }
+            const scrollEl = document.getElementById("profile-print-preview-scroll");
+            const prevScrollTop = scrollEl ? scrollEl.scrollTop : 0;
+            updateProfilePrintPreviewAndSubtitle(APP().getState());
+            if (scrollEl) scrollEl.scrollTop = prevScrollTop;
+          }
+          return;
+        }
+        const expandBtn = e.target.closest(".print-custom-expand-btn[data-custom-expand]");
+        if (expandBtn) {
+          const secKey = expandBtn.getAttribute("data-custom-expand");
+          if (secKey && APP()) {
+            profileUiState.printExpandedCustomSections[secKey] = !Boolean(
+              profileUiState.printExpandedCustomSections[secKey]
+            );
+            renderCustomPrintPanel(APP().getState());
+          }
+          return;
+        }
+        if (e.target.closest("#btn-print-custom-select-all") && APP()) {
+          profileUiState.printExcludedSections = {};
+          profileUiState.printExcludedItems = {};
+          updateProfilePrintPreviewAndSubtitle(APP().getState());
+          return;
+        }
+        if (e.target.closest("#btn-print-custom-clear-all") && APP()) {
+          const catalog = getCustomPrintCatalog(APP().getState());
+          const excluded = {};
+          catalog.forEach((sec) => {
+            excluded[sec.key] = true;
+          });
+          profileUiState.printExcludedSections = excluded;
+          updateProfilePrintPreviewAndSubtitle(APP().getState());
+          return;
+        }
+      });
+
+      const customListEl = document.getElementById("print-custom-list");
+      if (customListEl) {
+        customListEl.addEventListener("change", (e) => {
+          if (!APP()) return;
+          const secCheck = e.target.closest("input[data-custom-sec-check]");
+          if (secCheck) {
+            const secKey = secCheck.getAttribute("data-custom-sec-check");
+            if (secKey) {
+              if (secCheck.checked) {
+                delete profileUiState.printExcludedSections[secKey];
+                delete profileUiState.printExcludedItems[secKey];
+              } else {
+                profileUiState.printExcludedSections[secKey] = true;
+              }
+              updateProfilePrintPreviewAndSubtitle(APP().getState());
+            }
+            return;
+          }
+          const itemCheck = e.target.closest("input[data-custom-item-check]");
+          if (itemCheck) {
+            const secKey = itemCheck.getAttribute("data-sec-key");
+            const itemId = itemCheck.getAttribute("data-item-id");
+            if (secKey && itemId) {
+              if (!profileUiState.printExcludedItems[secKey]) {
+                profileUiState.printExcludedItems[secKey] = {};
+              }
+              if (itemCheck.checked) {
+                delete profileUiState.printExcludedItems[secKey][itemId];
+                delete profileUiState.printExcludedSections[secKey];
+              } else {
+                const catalogSec = getCustomPrintCatalog(APP().getState()).find((s) => s.key === secKey);
+                if (profileUiState.printExcludedSections[secKey] && catalogSec) {
+                  // Was excluded at section level; keep all other items excluded except none, now exclude all except unchecked? Actually unchecked means user turned off item
+                  catalogSec.items.forEach((it) => {
+                    if (it.id !== itemId) {
+                      profileUiState.printExcludedItems[secKey][it.id] = true;
+                    }
+                  });
+                }
+                profileUiState.printExcludedItems[secKey][itemId] = true;
+                if (catalogSec) {
+                  const remaining = catalogSec.items.filter(
+                    (it) => !profileUiState.printExcludedItems[secKey][it.id]
+                  );
+                  if (remaining.length === 0) {
+                    profileUiState.printExcludedSections[secKey] = true;
+                  }
+                }
+              }
+              updateProfilePrintPreviewAndSubtitle(APP().getState());
+            }
+          }
+        });
+      }
+
+      const optFont = document.getElementById("print-opt-font");
+      if (optFont) {
+        optFont.addEventListener("change", () => {
+          profileUiState.printFontFamily = PRINT_FONT_FAMILIES[optFont.value] ? optFont.value : "arial";
+          if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
+        });
+      }
+
+      const bindPrintNumberField = (elId, { min, max, fallback, isFloat, onApply }) => {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        const parseRaw = (raw) => (isFloat ? Number.parseFloat(raw) : Number.parseInt(raw, 10));
+        el.addEventListener("input", () => {
+          const val = parseRaw(el.value);
+          if (Number.isFinite(val) && val >= min && val <= max) {
+            onApply(val);
+            if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
+          }
+        });
+        const commitValue = () => {
+          let val = parseRaw(el.value);
+          if (!Number.isFinite(val)) val = fallback;
+          val = Math.min(max, Math.max(min, val));
+          el.value = String(val);
+          onApply(val);
+          if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
+        };
+        el.addEventListener("change", commitValue);
+        el.addEventListener("blur", commitValue);
+      };
+
+      bindPrintNumberField("print-opt-margin", {
+        min: 4,
+        max: 35,
+        fallback: 12,
+        isFloat: false,
+        onApply: (v) => {
+          profileUiState.printMarginMm = v;
+        }
+      });
+
+      bindPrintNumberField("print-opt-fs-heading", {
+        min: 10,
+        max: 36,
+        fallback: 18,
+        isFloat: true,
+        onApply: (v) => {
+          profileUiState.printFontSizes.heading = v;
+        }
+      });
+
+      bindPrintNumberField("print-opt-fs-subheading", {
+        min: 8,
+        max: 24,
+        fallback: 11.5,
+        isFloat: true,
+        onApply: (v) => {
+          profileUiState.printFontSizes.subHeading = v;
+        }
+      });
+
+      bindPrintNumberField("print-opt-fs-body", {
+        min: 7,
+        max: 18,
+        fallback: 9.5,
+        isFloat: true,
+        onApply: (v) => {
+          profileUiState.printFontSizes.body = v;
+        }
+      });
+
+      bindPrintNumberField("print-opt-fs-subbody", {
+        min: 6,
+        max: 15,
+        fallback: 8.2,
+        isFloat: true,
+        onApply: (v) => {
+          profileUiState.printFontSizes.subBody = v;
+        }
+      });
+
+      const optImages = document.getElementById("print-opt-images");
+      if (optImages) {
+        optImages.addEventListener("change", () => {
+          profileUiState.printIncludeImages = Boolean(optImages.checked);
+          if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
+        });
+      }
+
+      const optUrls = document.getElementById("print-opt-urls");
+      if (optUrls) {
+        optUrls.addEventListener("change", () => {
+          profileUiState.printIncludeUrls = Boolean(optUrls.checked);
+          if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
+        });
+      }
+
+      const resetBreaksBtn = document.getElementById("btn-print-reset-breaks");
+      if (resetBreaksBtn) {
+        resetBreaksBtn.addEventListener("click", () => {
+          profileUiState.printManualBreaks = {};
+          if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
+        });
+      }
+
+      if (!global.__pgA4PreviewResizeBound) {
+        global.__pgA4PreviewResizeBound = true;
+        let resizeRaf = 0;
+        global.addEventListener("resize", () => {
+          if (printModal.hidden) return;
+          if (resizeRaf) cancelAnimationFrame(resizeRaf);
+          resizeRaf = requestAnimationFrame(() => {
+            resizeRaf = 0;
+            fitA4PreviewPagesToViewport();
+          });
+        });
+      }
+
+      document.addEventListener("keydown", (e) => {
+        if (printModal.hidden) return;
+        if (e.key === "Escape") {
+          e.stopImmediatePropagation();
+          closeProfilePrintPreviewModal();
+          return;
+        }
+        if (e.key === "Tab") {
+          const focusables = getFocusableElements(printModal);
+          if (!focusables.length) return;
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      });
+    }
 
     document.querySelectorAll("[data-nav-share-wa]").forEach((link) => {
       if (link.dataset.bound) return;
@@ -2157,6 +2480,1004 @@
         toggleMenu(false);
       });
     });
+  }
+
+  const A4_PAGE_WIDTH_PX = 794;
+  const A4_PAGE_HEIGHT_PX = 1123;
+  const A4_MM_TO_PX = 3.7795275591;
+
+  const PRINT_FONT_FAMILIES = {
+    arial: "Arial, Helvetica, sans-serif",
+    calibri: "Calibri, 'Carlito', 'Segoe UI', Arial, sans-serif",
+    times: "'Times New Roman', Times, serif"
+  };
+
+  const PRINT_FONT_LABELS = {
+    arial: "Arial",
+    calibri: "Calibri",
+    times: "Times New Roman"
+  };
+
+  function getPrintFontStack(fontKey) {
+    return PRINT_FONT_FAMILIES[fontKey] || PRINT_FONT_FAMILIES.arial;
+  }
+
+  function applyPrintTypographyVars(el) {
+    if (!el) return;
+    const fs = profileUiState.printFontSizes || {};
+    el.style.setProperty("--print-font-family", getPrintFontStack(profileUiState.printFontFamily));
+    el.style.setProperty("--print-fs-heading", `${Number(fs.heading) || 18}pt`);
+    el.style.setProperty("--print-fs-subheading", `${Number(fs.subHeading) || 11.5}pt`);
+    el.style.setProperty("--print-fs-body", `${Number(fs.body) || 9.5}pt`);
+    el.style.setProperty("--print-fs-subbody", `${Number(fs.subBody) || 8.2}pt`);
+  }
+
+  function getPrintInlineStyleVars(marginMm) {
+    const fs = profileUiState.printFontSizes || {};
+    const fontStack = getPrintFontStack(profileUiState.printFontFamily);
+    return `--print-font-family: ${fontStack}; --print-fs-heading: ${Number(fs.heading) || 18}pt; --print-fs-subheading: ${Number(fs.subHeading) || 11.5}pt; --print-fs-body: ${Number(fs.body) || 9.5}pt; --print-fs-subbody: ${Number(fs.subBody) || 8.2}pt; --a4-margin-mm: ${marginMm}mm;`;
+  }
+
+  function formatCustomPrintItemSummary(sectionKey, item) {
+    if (!item || typeof item !== "object") return { title: "Item", meta: "" };
+    if (sectionKey === "education") {
+      return {
+        title: item.schoolOrCampus || "Pendidikan",
+        meta: [item.department, [item.entryYear, item.graduationYear].filter(Boolean).join(" - ")].filter(Boolean).join(" • ")
+      };
+    }
+    if (sectionKey === "experience") {
+      const endLabel = item.isCurrent ? "Present" : item.endDate || "";
+      return {
+        title: item.role || "Pengalaman Kerja",
+        meta: [item.company, [item.startDate, endLabel].filter(Boolean).join(" - ")].filter(Boolean).join(" • ")
+      };
+    }
+    if (sectionKey === "skill") {
+      const pct = parseOptionalPercent(item.percentage);
+      return {
+        title: item.name || "Keahlian",
+        meta: [item.category, item.level, pct !== null ? `${pct}/100` : ""].filter(Boolean).join(" • ")
+      };
+    }
+    if (sectionKey === "achievement") {
+      return {
+        title: item.title || "Penghargaan",
+        meta: [item.issuer, item.year].filter(Boolean).join(" • ")
+      };
+    }
+    if (sectionKey === "courseTraining") {
+      return {
+        title: item.title || "Pelatihan",
+        meta: [item.organizer, item.year].filter(Boolean).join(" • ")
+      };
+    }
+    if (sectionKey === "scientificPublication") {
+      return {
+        title: item.title || "Publikasi Ilmiah",
+        meta: [item.journalOrConference, item.year].filter(Boolean).join(" • ")
+      };
+    }
+    if (sectionKey === "book") {
+      return {
+        title: item.title || "Buku",
+        meta: [item.publisher, item.year].filter(Boolean).join(" • ")
+      };
+    }
+    if (sectionKey === "language") {
+      return {
+        title: item.language || "Bahasa",
+        meta: [item.proficiency, item.testName].filter(Boolean).join(" • ")
+      };
+    }
+    if (sectionKey === "organization") {
+      return {
+        title: item.organizationName || "Organisasi",
+        meta: [item.role, item.period].filter(Boolean).join(" • ")
+      };
+    }
+    if (sectionKey === "project") {
+      return {
+        title: item.title || "Proyek",
+        meta: [item.role, item.year].filter(Boolean).join(" • ")
+      };
+    }
+    if (sectionKey === "interest") {
+      return {
+        title: item.name || "Minat",
+        meta: item.note || ""
+      };
+    }
+    if (sectionKey === "socialMedia") {
+      return {
+        title: item.platform || "Media Sosial",
+        meta: item.username || item.url || ""
+      };
+    }
+    return { title: item.title || item.name || "Item", meta: "" };
+  }
+
+  function getCustomPrintCatalog(state) {
+    const catalog = [];
+
+    const filteredBio = APP().getFilteredBiodata("profileResume", state).filter(
+      (item) => item.value !== "" && !PROFILE_BIODATA_EXCLUDED_KEYS.has(item.key)
+    );
+    const arrangedBio = orderProfileBiodataItems(filteredBio);
+    if (arrangedBio.length) {
+      catalog.push({
+        key: "biodata",
+        title: "Biodata",
+        icon: "id-card",
+        toneClass: "section-tone-1",
+        isGrid: true,
+        items: arrangedBio.map(({ item, spanFull }) => ({
+          id: item.key,
+          title: item.label,
+          meta: item.value,
+          raw: { item, spanFull }
+        }))
+      });
+    }
+
+    PROFILE_SECTION_ORDER.filter((key) => isSectionVisibleOnProfile(key, state)).forEach((key) => {
+      const sec = state.profile[key];
+      const meta = APP().SECTION_META[key];
+      if (!sec || !meta) return;
+      const allItems = Array.isArray(sec.items) ? sec.items : [];
+      if (!allItems.length) return;
+      catalog.push({
+        key,
+        title: meta.title,
+        icon: sec.icon || meta.icon,
+        toneClass: getSectionToneClass(key),
+        isGrid: ["skill", "language", "project", "interest", "socialMedia"].includes(key),
+        items: allItems.map((it, idx) => {
+          const summary = formatCustomPrintItemSummary(key, it);
+          return {
+            id: String(it?.id || idx),
+            title: summary.title,
+            meta: summary.meta,
+            raw: it
+          };
+        })
+      });
+    });
+
+    return catalog;
+  }
+
+  function setPrintMobileTab(tabName) {
+    const safeTab = ["preview", "settings", "content"].includes(tabName) ? tabName : "preview";
+    profileUiState.printMobileTab = safeTab;
+    const modalCard = document.getElementById("profile-print-modal-card");
+    if (modalCard) {
+      modalCard.setAttribute("data-mobile-tab", safeTab);
+    }
+    document.querySelectorAll(".print-mobile-tab-btn[data-print-mobile-tab]").forEach((btn) => {
+      const isAct = btn.getAttribute("data-print-mobile-tab") === safeTab;
+      btn.classList.toggle("is-active", isAct);
+      btn.setAttribute("aria-selected", isAct ? "true" : "false");
+    });
+    if (safeTab === "preview") {
+      fitA4PreviewPagesToViewport();
+      requestAnimationFrame(fitA4PreviewPagesToViewport);
+    }
+  }
+
+  function renderCustomPrintPanel(state) {
+    const panelEl = document.getElementById("print-custom-panel");
+    const autoHintEl = document.getElementById("print-auto-hint");
+    const listEl = document.getElementById("print-custom-list");
+    const summaryEl = document.getElementById("print-custom-summary");
+    if (!panelEl || !listEl) return;
+
+    const isCustomMode = profileUiState.printBreakMode === "custom";
+    document.querySelectorAll(".print-mode-seg-btn[data-print-break-mode]").forEach((btn) => {
+      const btnMode = btn.getAttribute("data-print-break-mode");
+      btn.classList.toggle("is-active", btnMode === (isCustomMode ? "custom" : "auto"));
+    });
+
+    if (autoHintEl) autoHintEl.hidden = isCustomMode;
+    panelEl.hidden = !isCustomMode;
+
+    if (!isCustomMode || !state) return;
+
+    const catalog = getCustomPrintCatalog(state);
+    const excludedSecs = profileUiState.printExcludedSections || {};
+    const excludedItems = profileUiState.printExcludedItems || {};
+    const manualBreaks = profileUiState.printManualBreaks || {};
+    const expanded = profileUiState.printExpandedCustomSections || {};
+
+    let activeSecCount = 0;
+    let activeItemCount = 0;
+    let totalItemCount = 0;
+
+    const secIndeterminateMap = {};
+
+    listEl.innerHTML = catalog
+      .map((sec, idx) => {
+        totalItemCount += sec.items.length;
+        const secExcluded = Boolean(excludedSecs[sec.key]);
+        const secExcludedItemMap = excludedItems[sec.key] || {};
+        const includedItems = secExcluded
+          ? []
+          : sec.items.filter((it) => !secExcludedItemMap[it.id]);
+
+        const isChecked = !secExcluded && includedItems.length > 0;
+        const isIndeterminate = !secExcluded && includedItems.length > 0 && includedItems.length < sec.items.length;
+        secIndeterminateMap[sec.key] = isIndeterminate;
+
+        if (isChecked) {
+          activeSecCount += 1;
+          activeItemCount += includedItems.length;
+        }
+
+        const isExpanded = Boolean(expanded[sec.key]);
+        const isBreakActive = Boolean(manualBreaks[sec.key]);
+
+        return `
+          <div class="print-custom-sec-card ${isChecked ? "" : "is-excluded"} ${isExpanded ? "is-expanded" : ""}">
+            <div class="print-custom-sec-row">
+              <label class="print-custom-sec-label">
+                <input
+                  type="checkbox"
+                  data-custom-sec-check="${escapeHtml(sec.key)}"
+                  ${isChecked ? "checked" : ""}
+                />
+                <span class="print-custom-sec-name">${escapeHtml(sec.title)}</span>
+              </label>
+              <div class="print-custom-sec-tools">
+                <span class="print-custom-count-pill">${includedItems.length}/${sec.items.length}</span>
+                ${
+                  idx > 0
+                    ? `<button type="button" class="print-custom-break-pill ${isBreakActive ? "is-active" : ""}" data-custom-break="${escapeHtml(sec.key)}" title="Mulai bagian ini di halaman A4 baru">Hal. Baru</button>`
+                    : ""
+                }
+                <button
+                  type="button"
+                  class="print-custom-expand-btn"
+                  data-custom-expand="${escapeHtml(sec.key)}"
+                  aria-expanded="${isExpanded ? "true" : "false"}"
+                  title="Tampilkan atau sembunyikan daftar item"
+                >
+                  ${iconTag("chevron-down", "ui-icon")}
+                </button>
+              </div>
+            </div>
+            <div class="print-custom-items-list" ${isExpanded ? "" : "hidden"}>
+              ${sec.items
+                .map((it) => {
+                  const itemChecked = !secExcluded && !secExcludedItemMap[it.id];
+                  return `
+                    <label class="print-custom-item-row">
+                      <input
+                        type="checkbox"
+                        data-custom-item-check="1"
+                        data-sec-key="${escapeHtml(sec.key)}"
+                        data-item-id="${escapeHtml(it.id)}"
+                        ${itemChecked ? "checked" : ""}
+                      />
+                      <span class="print-custom-item-text">
+                        <span class="print-custom-item-title">${escapeHtml(it.title)}</span>
+                        ${it.meta ? `<span class="print-custom-item-meta">${escapeHtml(it.meta)}</span>` : ""}
+                      </span>
+                    </label>
+                  `;
+                })
+                .join("")}
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    listEl.querySelectorAll("input[data-custom-sec-check]").forEach((cb) => {
+      const k = cb.getAttribute("data-custom-sec-check");
+      if (k && secIndeterminateMap[k]) {
+        cb.indeterminate = true;
+      }
+    });
+
+    if (summaryEl) {
+      summaryEl.textContent = `${activeSecCount}/${catalog.length} bagian • ${activeItemCount}/${totalItemCount} item dicetak`;
+    }
+
+    refreshIcons(listEl);
+  }
+
+  function buildProfilePrintHeroHtml(state) {
+    const bio = state?.profile?.bio?.data || {};
+    const visibleName = APP().formatDisplayNameForTarget("profileResume", state);
+    const displayName = visibleName || bio.nickName || "Profile";
+    const headline = String(bio.headline || "").trim();
+    const summary = String(bio.summary || "").trim();
+
+    const showAvatarSetting = APP().isBiodataVisible("avatar", "profileResume", state);
+    const safeAvatarUrl = showAvatarSetting ? sanitizeUrl(bio.avatar) : "";
+    const initialsText = getInitials(visibleName || bio.nickName || "Profile");
+
+    const avatarMarkup = `
+      <div class="profile-frame print-profile-frame">
+        ${
+          safeAvatarUrl
+            ? `<img class="avatar-img" src="${escapeHtml(safeAvatarUrl)}" alt="Foto ${escapeHtml(displayName)}" referrerpolicy="no-referrer" onerror="this.hidden=true;if(this.nextElementSibling)this.nextElementSibling.hidden=false;" /><div class="avatar-placeholder" hidden>${escapeHtml(initialsText)}</div>`
+            : `<div class="avatar-placeholder">${escapeHtml(initialsText)}</div>`
+        }
+      </div>
+    `;
+
+    const metaParts = [];
+    const locationVal =
+      (APP().isBiodataVisible("address", "profileResume", state) && bio.address) ||
+      (APP().isBiodataVisible("cityOfBirth", "profileResume", state) && bio.cityOfBirth) ||
+      "";
+    if (locationVal) {
+      metaParts.push(`<span class="hero-meta-item">${iconTag("map-pin", "ui-icon")}<span>${escapeHtml(locationVal)}</span></span>`);
+    }
+    const emailVal = APP().isBiodataVisible("email", "profileResume", state) ? bio.email : "";
+    if (emailVal) {
+      metaParts.push(`<span class="hero-meta-item">${iconTag("mail", "ui-icon")}<span>${escapeHtml(emailVal)}</span></span>`);
+    }
+
+    return `
+      <header class="hero-section print-hero-section">
+        <div class="hero-container">
+          ${avatarMarkup}
+          <div class="hero-text">
+            <h1>${escapeHtml(displayName)}</h1>
+            ${headline ? `<p class="subtitle">${escapeHtml(headline)}</p>` : ""}
+            ${summary ? `<p class="summary">${escapeHtml(summary)}</p>` : ""}
+            ${
+              metaParts.length
+                ? `<div class="hero-meta-strip">${metaParts.join('<span class="meta-sep" aria-hidden="true">·</span>')}</div>`
+                : ""
+            }
+          </div>
+        </div>
+      </header>
+    `;
+  }
+
+  function buildProfilePrintSectionDescriptors(state) {
+    const descriptors = [];
+    const isCustom = profileUiState.printBreakMode === "custom";
+    const excludedSecs = profileUiState.printExcludedSections || {};
+    const excludedItems = profileUiState.printExcludedItems || {};
+    const catalog = getCustomPrintCatalog(state);
+    let totalItems = 0;
+
+    catalog.forEach((sec) => {
+      if (isCustom && excludedSecs[sec.key]) return;
+      const secExclMap = isCustom ? excludedItems[sec.key] || {} : {};
+      const activeEntries = sec.items.filter((it) => !secExclMap[it.id]);
+      if (!activeEntries.length) return;
+
+      if (sec.key === "biodata") {
+        const bioBodyMarkup = `<div class="biodata-grid">${activeEntries
+          .map(({ raw }) => {
+            const { item, spanFull } = raw;
+            const fieldIcon = getBiodataFieldIcon(item.key);
+            return `
+              <div class="biodata-card ${spanFull ? "full-span" : ""}">
+                <span class="biodata-label-row">
+                  ${iconTag(fieldIcon, "biodata-icon")}
+                  <span class="biodata-label">${escapeHtml(item.label)}</span>
+                </span>
+                <div class="biodata-value-row">
+                  <span class="biodata-value">${escapeHtml(item.value)}</span>
+                </div>
+              </div>
+            `;
+          })
+          .join("")}</div>`;
+
+        descriptors.push({
+          key: sec.key,
+          title: sec.title,
+          icon: sec.icon,
+          toneClass: sec.toneClass,
+          count: activeEntries.length,
+          isGrid: true,
+          bodyMarkup: bioBodyMarkup
+        });
+        return;
+      }
+
+      totalItems += activeEntries.length;
+      const bodyMarkup = renderSectionItemsMarkup(
+        sec.key,
+        activeEntries.map((e) => e.raw),
+        state
+      );
+
+      descriptors.push({
+        key: sec.key,
+        title: sec.title,
+        icon: sec.icon,
+        toneClass: sec.toneClass,
+        count: activeEntries.length,
+        isGrid: sec.isGrid,
+        bodyMarkup
+      });
+    });
+
+    return { descriptors, totalItems };
+  }
+
+  function renderPrintSectionBlockHtml(block, options = {}) {
+    const forPreview = Boolean(options.forPreview);
+    const showBreakBtn = forPreview && !block.isContinuation && block.secIndex > 0;
+    const breakBtnHtml = showBreakBtn
+      ? `
+        <button
+          type="button"
+          class="a4-section-break-btn ${block.currentlyBreaking ? "is-active" : ""}"
+          data-break-section="${escapeHtml(block.key)}"
+          title="${
+            block.currentlyBreaking
+              ? "Klik untuk membatalkan pemisahan halaman sebelum bagian ini"
+              : "Klik untuk memindahkan bagian ini ke halaman A4 baru"
+          }"
+        >
+          ${iconTag(block.currentlyBreaking ? "scissors" : "corner-down-right", "ui-icon")}
+          <span>${block.currentlyBreaking ? "Halaman Baru ✓" : "Mulai Hal. Baru"}</span>
+        </button>
+      `
+      : "";
+
+    const contBadge = block.isContinuation ? `<span class="a4-cont-pill">Lanjutan</span>` : "";
+
+    return `
+      <section
+        data-print-section="${escapeHtml(block.key)}"
+        class="section profile-group-section ${escapeHtml(block.toneClass)}"
+      >
+        <h2 class="section-title section-title-row">
+          <span class="section-title-left">
+            ${iconTag(block.icon, "section-icon")}
+            <span>${escapeHtml(block.title)}</span>
+          </span>
+          <span class="section-title-right-tools">
+            ${contBadge}
+            ${breakBtnHtml}
+            <span class="section-count-badge">${block.count}</span>
+          </span>
+        </h2>
+        <div class="section-body-full">
+          <div class="${escapeHtml(block.containerClass)}">${block.rowsHtml}</div>
+        </div>
+      </section>
+    `;
+  }
+
+  function paginateProfileToA4(state) {
+    const marginMm = Math.min(35, Math.max(4, Number(profileUiState.printMarginMm) || 12));
+    const manualBreaks = profileUiState.printManualBreaks || {};
+
+    const marginPx = marginMm * A4_MM_TO_PX;
+    const printableWidthPx = Math.max(320, Math.round(A4_PAGE_WIDTH_PX - marginPx * 2));
+    const printableHeightPx = Math.max(460, Math.round(A4_PAGE_HEIGHT_PX - marginPx * 2 - 28));
+
+    const heroHtml = buildProfilePrintHeroHtml(state);
+    const { descriptors, totalItems } = buildProfilePrintSectionDescriptors(state);
+
+    const sandbox = document.createElement("div");
+    sandbox.className = "a4-measure-sandbox print-sheet-surface";
+    if (!profileUiState.printIncludeImages) sandbox.classList.add("is-hide-images");
+    if (!profileUiState.printIncludeUrls) sandbox.classList.add("is-hide-urls");
+    applyPrintTypographyVars(sandbox);
+    sandbox.style.width = `${printableWidthPx}px`;
+
+    sandbox.innerHTML = `
+      ${heroHtml}
+      ${descriptors
+        .map(
+          (d) => `
+          <section class="section profile-group-section ${escapeHtml(d.toneClass)} print-measure-sec" data-measure-key="${escapeHtml(d.key)}">
+            <h2 class="section-title section-title-row">
+              <span class="section-title-left">
+                ${iconTag(d.icon, "section-icon")}
+                <span>${escapeHtml(d.title)}</span>
+              </span>
+              <span class="section-title-right-tools">
+                <span class="section-count-badge">${d.count}</span>
+              </span>
+            </h2>
+            <div class="section-body-full">${d.bodyMarkup}</div>
+          </section>
+        `
+        )
+        .join("")}
+    `;
+
+    document.body.appendChild(sandbox);
+    refreshIcons(sandbox);
+
+    let heroTotalHeight = 140;
+    const heroEl = sandbox.querySelector(".print-hero-section");
+    if (heroEl) {
+      const heroRect = heroEl.getBoundingClientRect();
+      const heroMb = parseFloat(getComputedStyle(heroEl).marginBottom) || 0;
+      heroTotalHeight = Math.ceil(heroRect.height + heroMb);
+    }
+
+    const measuredSections = [];
+    sandbox.querySelectorAll(".print-measure-sec").forEach((secEl, idx) => {
+      const d = descriptors[idx];
+      if (!d) return;
+      const titleEl = secEl.querySelector(".section-title");
+      const containerEl = secEl.querySelector(".section-body-full > div");
+      if (!containerEl) return;
+
+      const secStyle = getComputedStyle(secEl);
+      const secTop = (parseFloat(secStyle.paddingTop) || 0) + (parseFloat(secStyle.borderTopWidth) || 0);
+      const secBottom = (parseFloat(secStyle.marginBottom) || 0) + (parseFloat(secStyle.paddingBottom) || 0);
+      let titleTotal = 26;
+      if (titleEl) {
+        const tStyle = getComputedStyle(titleEl);
+        titleTotal = titleEl.getBoundingClientRect().height + (parseFloat(tStyle.marginBottom) || 0);
+      }
+      const chromeHeight = Math.ceil(secTop + titleTotal + secBottom + 2);
+
+      const cStyle = getComputedStyle(containerEl);
+      const rowGap = parseFloat(cStyle.rowGap || cStyle.gap) || 0;
+      const children = Array.from(containerEl.children);
+      const rows = [];
+
+      if (d.isGrid) {
+        let pendingLeft = null;
+        children.forEach((child) => {
+          if (child.classList.contains("full-span")) {
+            if (pendingLeft) {
+              rows.push({
+                height: Math.ceil(pendingLeft.getBoundingClientRect().height),
+                html: pendingLeft.outerHTML
+              });
+              pendingLeft = null;
+            }
+            rows.push({
+              height: Math.ceil(child.getBoundingClientRect().height),
+              html: child.outerHTML
+            });
+            return;
+          }
+          if (!pendingLeft) {
+            pendingLeft = child;
+          } else {
+            const h = Math.max(
+              pendingLeft.getBoundingClientRect().height,
+              child.getBoundingClientRect().height
+            );
+            rows.push({
+              height: Math.ceil(h),
+              html: pendingLeft.outerHTML + child.outerHTML
+            });
+            pendingLeft = null;
+          }
+        });
+        if (pendingLeft) {
+          rows.push({
+            height: Math.ceil(pendingLeft.getBoundingClientRect().height),
+            html: pendingLeft.outerHTML
+          });
+        }
+      } else {
+        children.forEach((child) => {
+          rows.push({
+            height: Math.ceil(child.getBoundingClientRect().height),
+            html: child.outerHTML
+          });
+        });
+      }
+
+      measuredSections.push({
+        key: d.key,
+        title: d.title,
+        icon: d.icon,
+        toneClass: d.toneClass,
+        count: d.count,
+        containerClass: containerEl.className,
+        chromeHeight,
+        rowGap,
+        rows
+      });
+    });
+
+    sandbox.remove();
+
+    const pages = [];
+    const startNewPage = () => {
+      const p = { pageNum: pages.length + 1, blocks: [], usedHeight: 0 };
+      pages.push(p);
+      return p;
+    };
+
+    let currentPage = startNewPage();
+    currentPage.blocks.push({ kind: "hero", html: heroHtml });
+    currentPage.usedHeight += heroTotalHeight;
+
+    if (!measuredSections.length) {
+      currentPage.blocks.push({
+        kind: "empty",
+        html: '<p class="empty-note">Belum ada bagian atau item yang dipilih untuk dicetak. Centang bagian/item pada daftar Custom atau gunakan mode Otomatis.</p>'
+      });
+    }
+
+    measuredSections.forEach((sec, secIndex) => {
+      if (!sec.rows.length) return;
+      const wantsBreak = secIndex > 0 && Boolean(manualBreaks[sec.key]);
+
+      if (wantsBreak && currentPage.blocks.length > 0) {
+        currentPage = startNewPage();
+      }
+
+      let rowCursor = 0;
+      let isContinuation = false;
+
+      while (rowCursor < sec.rows.length) {
+        const minNeed = sec.chromeHeight + sec.rows[rowCursor].height;
+        if (currentPage.usedHeight > 0 && currentPage.usedHeight + minNeed > printableHeightPx) {
+          currentPage = startNewPage();
+        }
+
+        const chunkRows = [];
+        let chunkHeight = sec.chromeHeight;
+
+        while (rowCursor < sec.rows.length) {
+          const row = sec.rows[rowCursor];
+          const addedH = row.height + (chunkRows.length > 0 ? sec.rowGap : 0);
+          if (chunkRows.length === 0 || currentPage.usedHeight + chunkHeight + addedH <= printableHeightPx) {
+            chunkRows.push(row);
+            chunkHeight += addedH;
+            rowCursor += 1;
+          } else {
+            break;
+          }
+        }
+
+        currentPage.blocks.push({
+          kind: "section",
+          key: sec.key,
+          title: sec.title,
+          icon: sec.icon,
+          toneClass: sec.toneClass,
+          count: sec.count,
+          containerClass: sec.containerClass,
+          rowsHtml: chunkRows.map((r) => r.html).join(""),
+          isContinuation,
+          secIndex,
+          currentlyBreaking: wantsBreak
+        });
+
+        currentPage.usedHeight += chunkHeight;
+        isContinuation = true;
+
+        if (rowCursor < sec.rows.length) {
+          currentPage = startNewPage();
+        }
+      }
+    });
+
+    return {
+      pages,
+      marginMm,
+      sectionCount: measuredSections.length,
+      totalItems
+    };
+  }
+
+  function fitA4PreviewPagesToViewport() {
+    const scrollEl = document.getElementById("profile-print-preview-scroll");
+    const previewEl = document.getElementById("profile-print-preview-sheet");
+    if (!scrollEl || !previewEl) return;
+
+    const cs = getComputedStyle(scrollEl);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const availW = scrollEl.clientWidth - padX - 4;
+    if (availW <= 40) return;
+
+    const viewScale = Math.min(1, availW / A4_PAGE_WIDTH_PX);
+    const scaledW = Math.round(A4_PAGE_WIDTH_PX * viewScale);
+    const scaledH = Math.round(A4_PAGE_HEIGHT_PX * viewScale);
+
+    previewEl.querySelectorAll(".a4-page-viewport").forEach((vp) => {
+      const sheet = vp.querySelector(".a4-page-sheet");
+      if (!sheet) return;
+      if (viewScale < 0.995) {
+        vp.style.width = `${scaledW}px`;
+        vp.style.height = `${scaledH}px`;
+        sheet.style.transform = `scale(${viewScale})`;
+        sheet.style.transformOrigin = "top left";
+      } else {
+        vp.style.width = "";
+        vp.style.height = "";
+        sheet.style.transform = "";
+        sheet.style.transformOrigin = "";
+      }
+    });
+
+    previewEl.querySelectorAll(".a4-page-badge-row").forEach((row) => {
+      row.style.maxWidth = `${scaledW}px`;
+    });
+  }
+
+  function syncPrintSheetOptionClasses() {
+    const hideImages = !profileUiState.printIncludeImages;
+    const hideUrls = !profileUiState.printIncludeUrls;
+
+    const printOnlyEl = document.getElementById("profile-print-sheet");
+    if (printOnlyEl) {
+      printOnlyEl.classList.toggle("is-hide-images", hideImages);
+      printOnlyEl.classList.toggle("is-hide-urls", hideUrls);
+      applyPrintTypographyVars(printOnlyEl);
+    }
+
+    const previewEl = document.getElementById("profile-print-preview-sheet");
+    if (previewEl) {
+      previewEl.querySelectorAll(".a4-page-sheet").forEach((sheet) => {
+        sheet.classList.toggle("is-hide-images", hideImages);
+        sheet.classList.toggle("is-hide-urls", hideUrls);
+        applyPrintTypographyVars(sheet);
+      });
+    }
+  }
+
+  function renderProfilePrintTargets(state) {
+    const previewEl = document.getElementById("profile-print-preview-sheet");
+    const printOnlyEl = document.getElementById("profile-print-sheet");
+    renderCustomPrintPanel(state);
+
+    const paginated = paginateProfileToA4(state);
+    const totalPages = paginated.pages.length;
+    const fontLabel = PRINT_FONT_LABELS[profileUiState.printFontFamily] || "Arial";
+    const inlineVars = getPrintInlineStyleVars(paginated.marginMm);
+    const flagClasses = [
+      "print-sheet-surface",
+      !profileUiState.printIncludeImages ? "is-hide-images" : "",
+      !profileUiState.printIncludeUrls ? "is-hide-urls" : ""
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    if (previewEl) {
+      previewEl.innerHTML = paginated.pages
+        .map((page) => {
+          const blocksHtml = page.blocks
+            .map((blk) =>
+              blk.kind === "hero" || blk.kind === "empty"
+                ? blk.html
+                : renderPrintSectionBlockHtml(blk, { forPreview: true })
+            )
+            .join("");
+          return `
+            <div class="a4-page-wrapper">
+              <div class="a4-page-badge-row">
+                <span class="a4-page-label">Halaman ${page.pageNum} dari ${totalPages}</span>
+                <span class="a4-page-meta">A4 • ${escapeHtml(fontLabel)} • Body ${profileUiState.printFontSizes.body}pt • Margin ${paginated.marginMm} mm</span>
+              </div>
+              <div class="a4-page-viewport">
+                <div class="a4-page-sheet ${flagClasses}" style="${escapeHtml(inlineVars)}">
+                  <div class="a4-sheet-inner">${blocksHtml}</div>
+                  <div class="a4-page-footer-num">Halaman ${page.pageNum} / ${totalPages}</div>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+      refreshIcons(previewEl);
+    }
+
+    if (printOnlyEl) {
+      printOnlyEl.innerHTML = paginated.pages
+        .map((page) => {
+          const blocksHtml = page.blocks
+            .map((blk) =>
+              blk.kind === "hero" || blk.kind === "empty"
+                ? blk.html
+                : renderPrintSectionBlockHtml(blk, { forPreview: false })
+            )
+            .join("");
+          return `<div class="a4-print-page">${blocksHtml}</div>`;
+        })
+        .join("");
+      refreshIcons(printOnlyEl);
+    }
+
+    const resetBtn = document.getElementById("btn-print-reset-breaks");
+    if (resetBtn) {
+      resetBtn.hidden = Object.keys(profileUiState.printManualBreaks).length === 0;
+    }
+
+    syncPrintSheetOptionClasses();
+    fitA4PreviewPagesToViewport();
+    return paginated;
+  }
+
+  function updateProfilePrintPreviewAndSubtitle(state) {
+    const result = renderProfilePrintTargets(state);
+    const subtitleEl = document.getElementById("profile-print-modal-subtitle");
+    if (subtitleEl) {
+      const fontLabel = PRINT_FONT_LABELS[profileUiState.printFontFamily] || "Arial";
+      subtitleEl.textContent = `${result.pages.length} halaman A4 • ${result.sectionCount} bagian • ${result.totalItems} item • ${fontLabel}`;
+    }
+    const mobileTabLabel = document.getElementById("print-mobile-tab-preview-label");
+    if (mobileTabLabel) {
+      mobileTabLabel.textContent = `Pratinjau A4 (${result.pages.length})`;
+    }
+    return result;
+  }
+
+  function openProfilePrintPreviewModal(triggerEl = null) {
+    if (!APP()) return;
+    const printModal = document.getElementById("profile-print-modal");
+    if (!printModal) {
+      triggerPrintDialog();
+      return;
+    }
+
+    profileUiState.printTriggerEl = triggerEl || document.activeElement;
+
+    const optFont = document.getElementById("print-opt-font");
+    const optMargin = document.getElementById("print-opt-margin");
+    const optFsHeading = document.getElementById("print-opt-fs-heading");
+    const optFsSubHeading = document.getElementById("print-opt-fs-subheading");
+    const optFsBody = document.getElementById("print-opt-fs-body");
+    const optFsSubBody = document.getElementById("print-opt-fs-subbody");
+    const optImages = document.getElementById("print-opt-images");
+    const optUrls = document.getElementById("print-opt-urls");
+
+    if (optFont && PRINT_FONT_FAMILIES[optFont.value]) {
+      profileUiState.printFontFamily = optFont.value;
+    }
+    if (optMargin) {
+      const parsed = Number.parseInt(optMargin.value, 10);
+      profileUiState.printMarginMm = Number.isFinite(parsed) ? Math.min(35, Math.max(4, parsed)) : 12;
+      optMargin.value = String(profileUiState.printMarginMm);
+    }
+    if (optFsHeading) {
+      const v = Number.parseFloat(optFsHeading.value);
+      if (Number.isFinite(v)) profileUiState.printFontSizes.heading = Math.min(36, Math.max(10, v));
+    }
+    if (optFsSubHeading) {
+      const v = Number.parseFloat(optFsSubHeading.value);
+      if (Number.isFinite(v)) profileUiState.printFontSizes.subHeading = Math.min(24, Math.max(8, v));
+    }
+    if (optFsBody) {
+      const v = Number.parseFloat(optFsBody.value);
+      if (Number.isFinite(v)) profileUiState.printFontSizes.body = Math.min(18, Math.max(7, v));
+    }
+    if (optFsSubBody) {
+      const v = Number.parseFloat(optFsSubBody.value);
+      if (Number.isFinite(v)) profileUiState.printFontSizes.subBody = Math.min(15, Math.max(6, v));
+    }
+    if (optImages) profileUiState.printIncludeImages = Boolean(optImages.checked);
+    if (optUrls) profileUiState.printIncludeUrls = Boolean(optUrls.checked);
+
+    printModal.hidden = false;
+    document.body.style.overflow = "hidden";
+    setPrintMobileTab("preview");
+    refreshIcons(printModal);
+
+    updateProfilePrintPreviewAndSubtitle(APP().getState());
+
+    const scrollEl = document.getElementById("profile-print-preview-scroll");
+    if (scrollEl) scrollEl.scrollTop = 0;
+
+    requestAnimationFrame(() => {
+      fitA4PreviewPagesToViewport();
+    });
+
+    const executeBtn = document.getElementById("btn-print-modal-execute");
+    if (executeBtn) executeBtn.focus();
+  }
+
+  function closeProfilePrintPreviewModal() {
+    const printModal = document.getElementById("profile-print-modal");
+    if (!printModal || printModal.hidden) return;
+    printModal.hidden = true;
+    const pgModal = document.getElementById("section-pagination-modal");
+    const lightbox = document.getElementById("image-lightbox-modal");
+    if ((!pgModal || pgModal.hidden) && (!lightbox || lightbox.hidden)) {
+      document.body.style.overflow = "";
+    }
+    const trigger = profileUiState.printTriggerEl;
+    profileUiState.printTriggerEl = null;
+    if (trigger && typeof trigger.focus === "function") {
+      trigger.focus();
+    }
+  }
+
+  function prepareDocumentForPrint() {
+    if (!APP()) return;
+    const state = APP().getState();
+    const bio = state?.profile?.bio?.data || {};
+    const pageType = document.body.getAttribute("data-page");
+
+    if (pageType === "studio" || document.getElementById("studio-app")) {
+      if (studioUiState.savedPrintTitle === null) {
+        studioUiState.savedPrintTitle = document.title;
+      }
+      const cl = getActiveCoverLetterDraft(state);
+      if (studioUiState.activeTab === "cover-letter") {
+        const senderName = APP().formatDisplayNameForTarget("coverLetter", state) || bio.nickName || "Pelamar";
+        const company = String(cl.company || "").trim();
+        document.title = company ? `Cover Letter - ${company} - ${senderName}` : `Cover Letter - ${senderName}`;
+      } else {
+        const personName = APP().formatDisplayNameForTarget("profileResume", state) || bio.nickName || "Resume";
+        document.title = `Resume - ${personName}`;
+      }
+      return;
+    }
+
+    if (profileUiState.savedPrintTitle === null) {
+      profileUiState.savedPrintTitle = document.title;
+    }
+    const displayName = APP().formatDisplayNameForTarget("profileResume", state) || bio.nickName || "Profile";
+    document.title = `${displayName} — Profile & Portfolio`;
+
+    let pageStyleEl = document.getElementById("dynamic-profile-print-page-style");
+    if (!pageStyleEl) {
+      pageStyleEl = document.createElement("style");
+      pageStyleEl.id = "dynamic-profile-print-page-style";
+      document.head.appendChild(pageStyleEl);
+    }
+    const marginMm = Math.min(35, Math.max(4, Number(profileUiState.printMarginMm) || 12));
+    pageStyleEl.textContent = `@media print { @page { size: A4; margin: ${marginMm}mm; } }`;
+
+    renderProfilePrintTargets(state);
+  }
+
+  function restoreDocumentAfterPrint() {
+    if (!APP()) return;
+    const pageType = document.body.getAttribute("data-page");
+
+    if (pageType === "studio" || document.getElementById("studio-app")) {
+      if (studioUiState.savedPrintTitle !== null) {
+        document.title = studioUiState.savedPrintTitle;
+        studioUiState.savedPrintTitle = null;
+      }
+      return;
+    }
+
+    const pageStyleEl = document.getElementById("dynamic-profile-print-page-style");
+    if (pageStyleEl) {
+      pageStyleEl.textContent = "";
+    }
+
+    if (profileUiState.savedPrintTitle !== null) {
+      document.title = profileUiState.savedPrintTitle;
+      profileUiState.savedPrintTitle = null;
+    }
+  }
+
+  function ensurePrintLifecycleBound() {
+    if (global.__pgPrintLifecycleBound) return;
+    global.__pgPrintLifecycleBound = true;
+    global.addEventListener("beforeprint", prepareDocumentForPrint);
+    global.addEventListener("afterprint", restoreDocumentAfterPrint);
+    if (typeof global.matchMedia === "function") {
+      const mql = global.matchMedia("print");
+      const handleMediaPrint = (e) => {
+        if (e.matches) {
+          prepareDocumentForPrint();
+        } else {
+          restoreDocumentAfterPrint();
+        }
+      };
+      if (typeof mql.addEventListener === "function") {
+        mql.addEventListener("change", handleMediaPrint);
+      } else if (typeof mql.addListener === "function") {
+        mql.addListener(handleMediaPrint);
+      }
+    }
+  }
+
+  function triggerPrintDialog() {
+    ensurePrintLifecycleBound();
+    prepareDocumentForPrint();
+    global.print();
   }
 
   function updateNavWhatsappShareLinks(state) {
@@ -2173,6 +3494,7 @@
   }
 
   function renderIndexPage(state) {
+    ensurePrintLifecycleBound();
     bindProfilePageEvents();
     applyPageMetaAndBrand(state);
     renderSharedLinkBanner();
@@ -2882,6 +4204,15 @@
     badge.title = srcInfo.detail || "";
     badge.setAttribute("data-origin-kind", srcInfo.originKind || "default");
 
+    const detailBox = document.getElementById("studio-source-detail-box");
+    const detailTitle = document.getElementById("studio-source-detail-title");
+    const detailDesc = document.getElementById("studio-source-detail-desc");
+    if (detailBox && detailTitle && detailDesc) {
+      detailTitle.textContent = `Sumber: ${srcInfo.label}`;
+      detailDesc.textContent = srcInfo.detail || "";
+      detailBox.hidden = false;
+    }
+
     if (syncBmBtn && typeof APP().getActiveEditableBookmark === "function") {
       const editableBm = APP().getActiveEditableBookmark(state);
       if (editableBm) {
@@ -3224,6 +4555,8 @@
     const toggleBtn = document.getElementById("studio-floating-tabs-toggle");
 
     if (toggleBtn) {
+      toggleBtn.setAttribute("aria-label", `Mode Kerja Studio: ${meta.label}`);
+      toggleBtn.setAttribute("title", `Mode Kerja Studio: ${meta.label}`);
       toggleBtn.innerHTML = `${iconTag(meta.icon, "ui-icon")}<span id="studio-floating-tab-label">${escapeHtml(meta.label)}</span>`;
       refreshIcons(toggleBtn);
     }
@@ -4153,11 +5486,132 @@
     refreshIcons(editorContainer);
   }
 
+  function extractBioPayloadFromForm(formEl) {
+    const fd = new FormData(formEl);
+    const titlePrefix = String(fd.get("titlePrefix") || "").trim();
+    const titleSuffix = String(fd.get("titleSuffix") || "").trim();
+    const titles = [];
+    if (titlePrefix) {
+      titles.push({ id: "ttl-prefix", title: titlePrefix, position: "prefix", visible: true });
+    }
+    if (titleSuffix) {
+      titles.push({ id: "ttl-suffix", title: titleSuffix, position: "suffix", visible: true });
+    }
+    const legacyTitle = [titlePrefix, titleSuffix].filter(Boolean).join(", ");
+    const legacyPos = titlePrefix && !titleSuffix ? "prefix" : "suffix";
+
+    return {
+      avatar: fd.get("avatar") || "",
+      fullName: fd.get("fullName") || "",
+      nickName: fd.get("nickName") || "",
+      titlePrefix,
+      titleSuffix,
+      professionalTitles: titles,
+      professionalTitle: legacyTitle,
+      titlePosition: legacyPos,
+      headline: fd.get("headline") || "",
+      summary: fd.get("summary") || "",
+      cityOfBirth: fd.get("cityOfBirth") || "",
+      placeOfBirth: fd.get("placeOfBirth") || "",
+      dateOfBirth: fd.get("dateOfBirth") || "",
+      gender: fd.get("gender") || "",
+      religion: fd.get("religion") || "",
+      maritalStatus: fd.get("maritalStatus") || "",
+      nationality: fd.get("nationality") || "",
+      heightCm: fd.get("heightCm") || "",
+      weightKg: fd.get("weightKg") || "",
+      phone: fd.get("phone") || "",
+      email: fd.get("email") || "",
+      address: fd.get("address") || "",
+      whatsappEnabled: fd.get("whatsappEnabled") === "on",
+      whatsappNumber: fd.get("whatsappNumber") || "",
+      whatsappMessage: fd.get("whatsappMessage") || "",
+      signature: fd.get("signature") || ""
+    };
+  }
+
+  function extractCoverLetterPayloadFromForm(formEl) {
+    const fd = new FormData(formEl);
+    return {
+      recipient: fd.get("recipient") || "",
+      company: fd.get("company") || "",
+      companyAddress: fd.get("companyAddress") || "",
+      position: fd.get("position") || "",
+      date: fd.get("date") || "",
+      includeSignature: fd.get("includeSignature") === "on",
+      body: fd.get("body") || ""
+    };
+  }
+
+  function getDirtyBookmarkFormLabels() {
+    const labels = [];
+    if (studioUiState.dirty.bio && document.getElementById("studio-bio-form")) {
+      labels.push("Biodata");
+    }
+    if (studioUiState.dirty.coverLetter && document.getElementById("cover-letter-form")) {
+      labels.push("Cover Letter");
+    }
+    return labels;
+  }
+
+  function renderBookmarkUnsavedWarning() {
+    const banner = document.getElementById("bm-unsaved-warning");
+    const textEl = document.getElementById("bm-unsaved-warning-text");
+    const chk = document.getElementById("bm-include-unsaved");
+    if (!banner || !textEl) return;
+
+    const labels = getDirtyBookmarkFormLabels();
+    if (!labels.length) {
+      banner.hidden = true;
+      textEl.textContent = "";
+      return;
+    }
+
+    if (chk && banner.hidden) {
+      chk.checked = true;
+    }
+    textEl.innerHTML = `Terdeteksi perubahan form yang belum diklik Simpan pada <strong>${escapeHtml(labels.join(" & "))}</strong>.`;
+    banner.hidden = false;
+    refreshIcons(banner);
+  }
+
+  function commitUnsavedFormsBeforeBookmark() {
+    const chk = document.getElementById("bm-include-unsaved");
+    if (chk && !chk.checked) return [];
+
+    const committed = [];
+    const bioForm = document.getElementById("studio-bio-form");
+    if (studioUiState.dirty.bio && bioForm) {
+      const bioPayload = extractBioPayloadFromForm(bioForm);
+      clearFormDirty("bio", true);
+      studioUiState.forceEditorRender = true;
+      APP().updateBio(bioPayload);
+      committed.push("Biodata");
+    }
+
+    const clForm = document.getElementById("cover-letter-form");
+    if (studioUiState.dirty.coverLetter && clForm) {
+      const clPayload = extractCoverLetterPayloadFromForm(clForm);
+      studioUiState.coverLetterDraft = null;
+      clearFormDirty("coverLetter", true);
+      APP().updateCoverLetter(clPayload);
+      captureFormBaseline("coverLetter");
+      committed.push("Cover Letter");
+    }
+
+    if (committed.length) {
+      renderBookmarkUnsavedWarning();
+    }
+    return committed;
+  }
+
   function renderStudioBookmarksList() {
     const listEl = document.getElementById("studio-bookmarks-list");
     const slotCounterEl = document.getElementById("bm-slot-counter");
     const navCountEl = document.getElementById("nav-bookmark-count");
     const mobileCountEl = document.getElementById("mobile-bookmark-count");
+
+    renderBookmarkUnsavedWarning();
 
     if (!APP() || typeof APP().getBookmarks !== "function") return;
 
@@ -4991,6 +6445,7 @@
             "Menyimpan snapshot profil ke Bookmark lokal...",
             [btnSave],
             () => {
+              const committedForms = commitUnsavedFormsBeforeBookmark();
               const res = APP().saveBookmark(labelVal);
               if (!res || !res.ok) {
                 return {
@@ -5000,10 +6455,13 @@
               }
               if (inputEl) inputEl.value = "";
               renderStudioBookmarksList();
-              setStudioFeedback(`Bookmark "${res.entry.label}" tersimpan di perangkat ini.`);
+              const committedNote = committedForms.length
+                ? ` (menyertakan perubahan form ${committedForms.join(" & ")})`
+                : "";
+              setStudioFeedback(`Bookmark "${res.entry.label}" tersimpan di perangkat ini${committedNote}.`);
               return {
                 status: "finish",
-                message: `Bookmark "${res.entry.label}" berhasil disimpan.`
+                message: `Bookmark "${res.entry.label}" berhasil disimpan${committedNote}.`
               };
             }
           );
@@ -5046,6 +6504,7 @@
             "Menimpa slot bookmark dengan data aktif...",
             [replaceBmBtn],
             () => {
+              const committedForms = commitUnsavedFormsBeforeBookmark();
               const res = APP().replaceBookmark(bmId, customLabel);
               if (!res || !res.ok) {
                 return {
@@ -5055,10 +6514,13 @@
               }
               if (inputEl) inputEl.value = "";
               renderStudioBookmarksList();
-              setStudioFeedback(`Slot bookmark "${res.entry.label}" diperbarui.`);
+              const committedNote = committedForms.length
+                ? ` (menyertakan perubahan form ${committedForms.join(" & ")})`
+                : "";
+              setStudioFeedback(`Slot bookmark "${res.entry.label}" diperbarui${committedNote}.`);
               return {
                 status: "finish",
-                message: `Slot bookmark "${res.entry.label}" berhasil ditimpa.`
+                message: `Slot bookmark "${res.entry.label}" berhasil ditimpa${committedNote}.`
               };
             }
           );
@@ -5609,15 +7071,23 @@
       });
 
       let settingsScrollRaf = null;
+      const syncStickyStatusBarState = () => {
+        const statusBarEl = document.getElementById("studio-status-bar");
+        if (!statusBarEl) return;
+        const rect = statusBarEl.getBoundingClientRect();
+        statusBarEl.classList.toggle("is-stuck", rect.top <= 72 && global.scrollY > 12);
+      };
+      syncStickyStatusBarState();
+
       global.addEventListener(
         "scroll",
         () => {
-          if (studioUiState.activeTab !== "settings") return;
           if (settingsScrollRaf) return;
           settingsScrollRaf = global.requestAnimationFrame(() => {
             settingsScrollRaf = null;
+            syncStickyStatusBarState();
             if (studioUiState.activeTab !== "settings") return;
-            const thresholdY = 140;
+            const thresholdY = 195;
             let currentKey = STUDIO_SETTINGS_SECTIONS[0].key;
             for (const sec of STUDIO_SETTINGS_SECTIONS) {
               const el = document.getElementById(sec.targetId);
@@ -5656,6 +7126,24 @@
     }
 
     studioRoot.addEventListener("click", async (e) => {
+      const statusToggleBtn = e.target.closest("#btn-status-bar-toggle");
+      if (statusToggleBtn) {
+        const statusBarEl = document.getElementById("studio-status-bar");
+        const labelEl = document.getElementById("btn-status-bar-toggle-label");
+        if (statusBarEl) {
+          const expanded = statusBarEl.classList.toggle("is-mobile-expanded");
+          statusToggleBtn.setAttribute("aria-expanded", String(expanded));
+          statusToggleBtn.setAttribute(
+            "aria-label",
+            expanded ? "Sembunyikan detail status" : "Tampilkan detail status"
+          );
+          if (labelEl) {
+            labelEl.textContent = expanded ? "Tutup" : "Detail";
+          }
+        }
+        return;
+      }
+
       if (e.target.closest("#btn-restore-form-draft")) {
         applyRecoveredDraft();
         return;
@@ -6371,49 +7859,10 @@
       if (e.target && e.target.id === "studio-bio-form") {
         e.preventDefault();
         if (!ensureLocalEditPermission("menyimpan Bio")) return;
-        const fd = new FormData(e.target);
-        const titlePrefix = String(fd.get("titlePrefix") || "").trim();
-        const titleSuffix = String(fd.get("titleSuffix") || "").trim();
-        const titles = [];
-        if (titlePrefix) {
-          titles.push({ id: "ttl-prefix", title: titlePrefix, position: "prefix", visible: true });
-        }
-        if (titleSuffix) {
-          titles.push({ id: "ttl-suffix", title: titleSuffix, position: "suffix", visible: true });
-        }
-        const legacyTitle = [titlePrefix, titleSuffix].filter(Boolean).join(", ");
-        const legacyPos = titlePrefix && !titleSuffix ? "prefix" : "suffix";
-
+        const bioPayload = extractBioPayloadFromForm(e.target);
         clearFormDirty("bio", true);
         studioUiState.forceEditorRender = true;
-        APP().updateBio({
-          avatar: fd.get("avatar") || "",
-          fullName: fd.get("fullName") || "",
-          nickName: fd.get("nickName") || "",
-          titlePrefix,
-          titleSuffix,
-          professionalTitles: titles,
-          professionalTitle: legacyTitle,
-          titlePosition: legacyPos,
-          headline: fd.get("headline") || "",
-          summary: fd.get("summary") || "",
-          cityOfBirth: fd.get("cityOfBirth") || "",
-          placeOfBirth: fd.get("placeOfBirth") || "",
-          dateOfBirth: fd.get("dateOfBirth") || "",
-          gender: fd.get("gender") || "",
-          religion: fd.get("religion") || "",
-          maritalStatus: fd.get("maritalStatus") || "",
-          nationality: fd.get("nationality") || "",
-          heightCm: fd.get("heightCm") || "",
-          weightKg: fd.get("weightKg") || "",
-          phone: fd.get("phone") || "",
-          email: fd.get("email") || "",
-          address: fd.get("address") || "",
-          whatsappEnabled: fd.get("whatsappEnabled") === "on",
-          whatsappNumber: fd.get("whatsappNumber") || "",
-          whatsappMessage: fd.get("whatsappMessage") || "",
-          signature: fd.get("signature") || ""
-        });
+        APP().updateBio(bioPayload);
         setStudioFeedback("Biodata & pengaturan WhatsApp tersimpan di ruang kerja aktif browser.");
         showToast("Biodata berhasil disimpan.");
         return;
@@ -6422,18 +7871,10 @@
       if (e.target && e.target.id === "cover-letter-form") {
         e.preventDefault();
         if (!ensureLocalEditPermission("menyimpan Cover Letter")) return;
-        const fd = new FormData(e.target);
+        const clPayload = extractCoverLetterPayloadFromForm(e.target);
         studioUiState.coverLetterDraft = null;
         clearFormDirty("coverLetter", true);
-        APP().updateCoverLetter({
-          recipient: fd.get("recipient") || "",
-          company: fd.get("company") || "",
-          companyAddress: fd.get("companyAddress") || "",
-          position: fd.get("position") || "",
-          date: fd.get("date") || "",
-          includeSignature: fd.get("includeSignature") === "on",
-          body: fd.get("body") || ""
-        });
+        APP().updateCoverLetter(clPayload);
         captureFormBaseline("coverLetter");
         setStudioFeedback("Cover Letter tersimpan di ruang kerja aktif browser.");
         showToast("Cover Letter berhasil disimpan.");
@@ -6442,12 +7883,12 @@
 
     const btnPrint = document.getElementById("btn-print-pdf");
     if (btnPrint) {
-      btnPrint.addEventListener("click", () => global.print());
+      btnPrint.addEventListener("click", triggerPrintDialog);
     }
 
     const btnPrintCl = document.getElementById("btn-print-cl-pdf");
     if (btnPrintCl) {
-      btnPrintCl.addEventListener("click", () => global.print());
+      btnPrintCl.addEventListener("click", triggerPrintDialog);
     }
 
     const btnDocx = document.getElementById("btn-export-docx");
@@ -6462,6 +7903,7 @@
   }
 
   function renderStudioPage(state) {
+    ensurePrintLifecycleBound();
     bindStudioEvents();
     applyPageMetaAndBrand(state);
     renderSharedLinkBanner();

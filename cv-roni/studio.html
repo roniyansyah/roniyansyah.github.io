@@ -125,26 +125,46 @@
 
     <!-- Status Aktif Singkat dengan Pelacakan Asal Sumber Data & Status Simpan -->
     <div id="studio-status-bar" class="studio-status-bar" aria-live="polite">
-      <div class="studio-status-left">
-        <span id="studio-source-badge" class="status-tag">Sumber: Memuat...</span>
-        <span id="studio-save-state-badge" class="save-state-pill is-saved">
-          <i data-lucide="check-circle-2" class="ui-icon" aria-hidden="true"></i>
-          <span>Tersimpan di Browser</span>
-        </span>
-        <span id="studio-feedback-text" class="studio-feedback-text">Siap digunakan.</span>
-      </div>
-      <div class="studio-status-right">
+      <div class="studio-status-main">
+        <div class="studio-status-badges">
+          <span id="studio-source-badge" class="status-tag">Sumber: Memuat...</span>
+          <span id="studio-save-state-badge" class="save-state-pill is-saved">
+            <i data-lucide="check-circle-2" class="ui-icon" aria-hidden="true"></i>
+            <span>Tersimpan di Browser</span>
+          </span>
+        </div>
         <button
           type="button"
-          id="btn-sync-active-bookmark"
-          class="btn-mini btn-sync-bookmark"
-          title="Perbarui slot bookmark aktif dengan perubahan terbaru di ruang kerja ini"
-          hidden
+          id="btn-status-bar-toggle"
+          class="studio-status-toggle-btn"
+          aria-expanded="false"
+          aria-controls="studio-status-details"
+          aria-label="Tampilkan detail status"
+          title="Tampilkan atau sembunyikan detail status"
         >
-          <i data-lucide="bookmark-check" class="ui-icon" aria-hidden="true"></i>
-          <span id="btn-sync-bookmark-label">Perbarui Bookmark</span>
+          <span id="btn-status-bar-toggle-label">Detail</span>
+          <i data-lucide="chevron-down" class="ui-icon" aria-hidden="true"></i>
         </button>
-        <span id="studio-summary-metrics" class="studio-summary-metrics"></span>
+      </div>
+      <div id="studio-status-details" class="studio-status-details">
+        <div id="studio-source-detail-box" class="studio-source-detail-box" hidden>
+          <strong id="studio-source-detail-title">Sumber: Memuat...</strong>
+          <span id="studio-source-detail-desc"></span>
+        </div>
+        <span id="studio-feedback-text" class="studio-feedback-text">Siap digunakan.</span>
+        <div class="studio-status-right">
+          <button
+            type="button"
+            id="btn-sync-active-bookmark"
+            class="btn-mini btn-sync-bookmark"
+            title="Perbarui slot bookmark aktif dengan perubahan terbaru di ruang kerja ini"
+            hidden
+          >
+            <i data-lucide="bookmark-check" class="ui-icon" aria-hidden="true"></i>
+            <span id="btn-sync-bookmark-label">Perbarui Bookmark</span>
+          </button>
+          <span id="studio-summary-metrics" class="studio-summary-metrics"></span>
+        </div>
       </div>
     </div>
 
@@ -583,6 +603,17 @@
             placeholder="Label snapshot (misal: Lamaran IT / Profil Utama)"
           />
           <button type="button" id="btn-save-bookmark" class="btn-primary">Simpan Bookmark</button>
+        </div>
+
+        <div id="bm-unsaved-warning" class="draft-recovery-banner bm-unsaved-banner" hidden aria-live="polite">
+          <div class="draft-recovery-copy">
+            <i data-lucide="alert-circle" class="ui-icon" aria-hidden="true"></i>
+            <p id="bm-unsaved-warning-text" class="draft-recovery-text"></p>
+          </div>
+          <label class="bm-include-unsaved-label">
+            <input type="checkbox" id="bm-include-unsaved" checked />
+            <span>Simpan &amp; sertakan perubahan form ini ke dalam Bookmark</span>
+          </label>
         </div>
 
         <div id="bm-process-status" class="process-status-box" hidden aria-live="polite"></div>

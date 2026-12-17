@@ -1,9 +1,9 @@
 /**
  * app.js - State & Data Engine
  * Mengelola state aplikasi, data precedence (#data= / ?data= -> localStorage -> ./profile.txt),
- * pelacakan asal sumber data (sourceOrigin), Bookmark/Snapshot lokal (maks. 7),
- * Auto-backup sebelum Reset/Import, Ekspor Publik vs Lengkap,
- * Kompresi Gambar Lokal (Canvas), dan Shareable Link.
+ * pelacakan asal sumber data (sourceOrigin), deteksi pembaruan server berbasis ./waktunya.txt + content hash,
+ * Bookmark/Snapshot lokal (maks. 7), Auto-backup sebelum Reset/Import,
+ * Ekspor Publik vs Lengkap, Kompresi Gambar Lokal (Canvas), dan Shareable Link.
  */
 
 (function (global) {
@@ -13,7 +13,10 @@
   const BOOKMARKS_STORAGE_KEY = "portable_profile_builder_bookmarks_v1";
   const AUTO_BACKUP_STORAGE_KEY = "portable_profile_builder_autobackup_v1";
   const FORM_DRAFT_STORAGE_KEY = "portable_profile_builder_form_draft_v1";
+  const LAST_SERVER_VERSION_KEY = "portable_profile_builder_server_ver_v1";
+  const DISMISSED_SERVER_VERSION_KEY = "portable_profile_builder_dismissed_ver_v1";
   const DEFAULT_PROFILE_URL = "./profile.txt";
+  const DEFAULT_VERSION_URL = "./waktunya.txt";
   const DEFAULT_ITEMS_PER_PAGE = 7;
   const MAX_BOOKMARKS = 7;
   const MAX_URL_LENGTH_WARN = 2000;
@@ -259,6 +262,9 @@
         fileName: "",
         label: "",
         serverUpdatedAt: "",
+        serverVersion: "",
+        serverVersionLabel: "",
+        serverContentHash: "",
         editedLocally: false
       };
     }
@@ -277,6 +283,9 @@
       fileName: String(rawOrigin.fileName || "").trim(),
       label: String(rawOrigin.label || "").trim(),
       serverUpdatedAt: String(rawOrigin.serverUpdatedAt || "").trim(),
+      serverVersion: String(rawOrigin.serverVersion || "").trim(),
+      serverVersionLabel: String(rawOrigin.serverVersionLabel || "").trim(),
+      serverContentHash: String(rawOrigin.serverContentHash || "").trim(),
       editedLocally: Boolean(rawOrigin.editedLocally)
     };
   }
@@ -286,14 +295,7 @@
       meta: {
         schemaVersion: "1.8",
         updatedAt: new Date().toISOString(),
-        sourceOrigin: {
-          kind: "default",
-          bookmarkId: "",
-          fileName: "",
-          label: "",
-          serverUpdatedAt: "",
-          editedLocally: false
-        }
+        sourceOrigin: normalizeSourceOrigin(null)
       },
       settings: {
         itemsPerPage: DEFAULT_ITEMS_PER_PAGE,
@@ -381,6 +383,32 @@
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   }
 
+  function computeStringHash(str) {
+    const text = String(str || "");
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i += 1) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(36);
+  }
+
+  function computeProfileContentHash(stateObj) {
+    const normalized = normalizeState(stateObj);
+    return computeStringHash(
+      JSON.stringify({
+        settings: normalized.settings,
+        profile: normalized.profile,
+        coverLetter: normalized.coverLetter
+      })
+    );
+  }
+
+  /**
+   * Memvalidasi URL aman dan menormalkan domain tanpa protokol (mis. github.com/user -> https://github.com/user).
+   * Menjaga path lokal (./, ../, /, assets/, images/), memblokir skema berbahaya (javascript:, vbscript:, //),
+   * serta tidak mengubah kode ID atau DOI numerik murni (mis. CERT-2020-001 atau 10.1000/jwe.2025.001) menjadi tautan.
+   */
   function sanitizeUrl(url) {
     const raw = String(url || "")
       .replace(/[\u0000-\u001F\u007F]+/g, "")
@@ -388,20 +416,51 @@
     if (!raw) return "";
 
     const compactProtocolCheck = raw.replace(/\s+/g, "").toLowerCase();
-    if (compactProtocolCheck.startsWith("javascript:") || compactProtocolCheck.startsWith("vbscript:")) {
+    if (
+      compactProtocolCheck.startsWith("javascript:") ||
+      compactProtocolCheck.startsWith("vbscript:")
+    ) {
       return "";
     }
 
-    if (/^(\.{0,2}\/|assets\/|images\/)/i.test(raw)) return raw;
-    if (/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(compactProtocolCheck)) return compactProtocolCheck;
-    try {
-      const parsed = new URL(raw, "https://placeholder.invalid/");
-      if (["http:", "https:", "mailto:", "tel:"].includes(parsed.protocol)) {
-        return raw;
-      }
-    } catch (_) {
+    // Izinkan path lokal relatif/tunggal (tolak protocol-relative //domain)
+    if (/^(?:\.{1,2}\/|\/(?!\/)|assets\/|images\/)/i.test(raw)) {
+      return raw;
+    }
+
+    if (/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(compactProtocolCheck)) {
+      return compactProtocolCheck;
+    }
+
+    if (raw.startsWith("//")) {
       return "";
     }
+
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw)) {
+      try {
+        const parsed = new URL(raw);
+        if (["http:", "https:", "mailto:", "tel:"].includes(parsed.protocol)) {
+          return raw;
+        }
+      } catch (_) {
+        return "";
+      }
+      return "";
+    }
+
+    // Normalisasi domain tanpa protokol (mis. github.com/user, www.linkedin.com/in/abc, doi.org/10.1000/x)
+    if (!/\s/.test(raw) && /^(?:localhost|(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,})(?:[:/?#].*)?$/i.test(raw)) {
+      try {
+        const candidate = `https://${raw}`;
+        const parsed = new URL(candidate);
+        if (parsed.protocol === "https:" && parsed.hostname) {
+          return candidate;
+        }
+      } catch (_) {
+        return "";
+      }
+    }
+
     return "";
   }
 
@@ -887,6 +946,69 @@
   }
 
   // =========================================================================
+  // PELACAKAN VERSI SERVER (./waktunya.txt + CONTENT HASH)
+  // =========================================================================
+
+  function getLastSeenServerVersion() {
+    try {
+      return String(localStorage.getItem(LAST_SERVER_VERSION_KEY) || "").trim();
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function setLastSeenServerVersion(ver) {
+    try {
+      if (ver) {
+        localStorage.setItem(LAST_SERVER_VERSION_KEY, String(ver));
+      }
+    } catch (_) {
+      // Abaikan jika storage terbatas
+    }
+  }
+
+  function getDismissedServerVersion() {
+    try {
+      return String(localStorage.getItem(DISMISSED_SERVER_VERSION_KEY) || "").trim();
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function dismissServerVersion(ver) {
+    try {
+      if (ver) {
+        localStorage.setItem(DISMISSED_SERVER_VERSION_KEY, String(ver));
+        return true;
+      }
+    } catch (_) {
+      // Abaikan
+    }
+    return false;
+  }
+
+  async function fetchServerVersionMarker(url = DEFAULT_VERSION_URL) {
+    try {
+      const cacheBuster = `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
+      const res = await fetch(cacheBuster, { cache: "no-store" });
+      if (!res.ok) return "";
+      const text = await res.text();
+      const firstLine = String(text || "")
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .find(Boolean);
+      return firstLine ? firstLine.slice(0, 120) : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function buildServerVersionToken(waktunyaText, parsedProfile, contentHash) {
+    const label = String(waktunyaText || "").trim() || String(parsedProfile?.meta?.updatedAt || "").trim() || "v0";
+    return `${label}::${contentHash}`;
+  }
+
+  // =========================================================================
   // AUTO-BACKUP SEBELUM RESET / RESTORE & UNDO
   // =========================================================================
 
@@ -1052,15 +1174,15 @@
       return { ok: false, error: lastStorageError || "Gagal menyimpan bookmark.", code: "STORAGE_ERROR", entry: null };
     }
     if (!options.state && sourceType !== "url") {
+      const prevOrigin = normalizeSourceOrigin(currentState?.meta?.sourceOrigin);
       setState(currentState, {
         persist: true,
         source: "bookmark",
         sourceOrigin: {
+          ...prevOrigin,
           kind: "bookmark",
           bookmarkId: entry.id,
           label: entry.label,
-          fileName: currentState?.meta?.sourceOrigin?.fileName || "",
-          serverUpdatedAt: currentState?.meta?.sourceOrigin?.serverUpdatedAt || "",
           editedLocally: false
         }
       });
@@ -1102,11 +1224,10 @@
         persist: true,
         source: "bookmark",
         sourceOrigin: {
+          ...curOrigin,
           kind: "bookmark",
           bookmarkId: entry.id,
           label: entry.label,
-          fileName: curOrigin.fileName || "",
-          serverUpdatedAt: curOrigin.serverUpdatedAt || "",
           editedLocally: false
         }
       });
@@ -1118,15 +1239,15 @@
   function applyBookmark(bookmarkId) {
     const found = getBookmarks().find((b) => b.id === bookmarkId);
     if (!found) return false;
+    const bmOrigin = normalizeSourceOrigin(found.state?.meta?.sourceOrigin);
     setState(found.state, {
       persist: true,
       source: "bookmark",
       sourceOrigin: {
+        ...bmOrigin,
         kind: "bookmark",
         bookmarkId: found.id,
         label: found.label,
-        fileName: found.state?.meta?.sourceOrigin?.fileName || "",
-        serverUpdatedAt: found.state?.meta?.sourceOrigin?.serverUpdatedAt || "",
         editedLocally: false
       }
     });
@@ -1213,13 +1334,11 @@
 
       const decoded = decompressParamToState(rawParam);
       if (decoded) {
-        decoded.meta.sourceOrigin = {
+        decoded.meta.sourceOrigin = normalizeSourceOrigin({
           kind: "url",
-          fileName: "",
           label: "Shared Link",
-          serverUpdatedAt: "",
           editedLocally: false
-        };
+        });
       }
       cachedSharedUrlPayload = decoded || null;
       return decoded ? deepClone(decoded) : null;
@@ -1284,38 +1403,48 @@
     const ok = setState(shared, {
       persist: true,
       source: "localStorage",
-      sourceOrigin: {
+      sourceOrigin: normalizeSourceOrigin({
         kind: "url-saved",
-        fileName: "",
         label: "Shared Link",
-        serverUpdatedAt: "",
         editedLocally: false
-      }
+      })
     });
     clearSharedPayloadFromAddressBar();
     return Boolean(ok);
   }
 
   // =========================================================================
-  // FETCH ./profile.txt & DATA PRECEDENCE
+  // FETCH ./profile.txt + ./waktunya.txt & DATA PRECEDENCE
   // =========================================================================
 
   async function fetchDefaultProfileTxt(url = DEFAULT_PROFILE_URL) {
     const cacheBuster = `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
-    const response = await fetch(cacheBuster, { cache: "no-store" });
+    const [response, waktunyaText] = await Promise.all([
+      fetch(cacheBuster, { cache: "no-store" }),
+      fetchServerVersionMarker(DEFAULT_VERSION_URL)
+    ]);
+
     if (!response.ok) {
       throw new Error(`HTTP ${response.status} saat mengambil ${url}`);
     }
     const text = await response.text();
     const parsed = JSON.parse(text);
     const normalized = normalizeState(parsed);
-    normalized.meta.sourceOrigin = {
+    const contentHash = computeProfileContentHash(normalized);
+    const serverUpdatedAt = String(parsed?.meta?.updatedAt || normalized.meta.updatedAt || "");
+    const serverVersionLabel = waktunyaText || serverUpdatedAt;
+    const serverVersion = buildServerVersionToken(waktunyaText, parsed, contentHash);
+
+    normalized.meta.sourceOrigin = normalizeSourceOrigin({
       kind: "profile.txt",
       fileName: "profile.txt",
       label: "Server ./profile.txt",
-      serverUpdatedAt: String(parsed?.meta?.updatedAt || normalized.meta.updatedAt || ""),
+      serverUpdatedAt,
+      serverVersion,
+      serverVersionLabel,
+      serverContentHash: contentHash,
       editedLocally: false
-    };
+    });
     return normalized;
   }
 
@@ -1348,6 +1477,7 @@
       const fileState = await fetchDefaultProfileTxt(DEFAULT_PROFILE_URL);
       currentState = fileState;
       sourceType = "profile.txt";
+      setLastSeenServerVersion(fileState.meta?.sourceOrigin?.serverVersion);
       if (!silent) notifyListeners();
       return { state: getState(), source: sourceType, error: null };
     } catch (err) {
@@ -1363,26 +1493,39 @@
     }
   }
 
+  /**
+   * Memeriksa pembaruan server secara independen dari jam/zona waktu sistem perangkat:
+   * membandingkan token versi (./waktunya.txt + content hash ./profile.txt) terhadap
+   * serverVersion yang tersimpan di sourceOrigin atau riwayat versi server terakhir yang dilihat.
+   */
   async function checkDefaultProfileUpdate() {
     try {
       const remoteState = await fetchDefaultProfileTxt(DEFAULT_PROFILE_URL);
-      const remoteTime = Date.parse(remoteState?.meta?.updatedAt || "");
+      const remoteOrigin = normalizeSourceOrigin(remoteState?.meta?.sourceOrigin);
+      const remoteVersion = remoteOrigin.serverVersion;
+      const remoteVersionLabel = remoteOrigin.serverVersionLabel || remoteOrigin.serverUpdatedAt;
+
+      if (remoteVersion && remoteVersion === getDismissedServerVersion()) {
+        return { hasUpdate: false, remoteState };
+      }
+
       const localOrigin = normalizeSourceOrigin(currentState?.meta?.sourceOrigin);
-      const knownServerTime = Date.parse(localOrigin.serverUpdatedAt || "");
-      const localTime = Date.parse(currentState?.meta?.updatedAt || "");
+      const lastSeenServerVer = getLastSeenServerVersion();
 
-      const isNewerThanKnownServer =
-        Number.isFinite(remoteTime) &&
-        Number.isFinite(knownServerTime) &&
-        remoteTime > knownServerTime;
+      let hasUpdate = false;
+      if (localOrigin.serverVersion) {
+        hasUpdate = remoteVersion !== localOrigin.serverVersion;
+      } else if (localOrigin.kind === "profile.txt" && localOrigin.serverUpdatedAt) {
+        hasUpdate = remoteOrigin.serverUpdatedAt !== localOrigin.serverUpdatedAt;
+      } else if (lastSeenServerVer) {
+        hasUpdate = remoteVersion !== lastSeenServerVer;
+      }
 
-      const isNewerThanLocal =
-        Number.isFinite(remoteTime) &&
-        (!Number.isFinite(localTime) || remoteTime > localTime);
-
-      if (isNewerThanKnownServer || (!localOrigin.serverUpdatedAt && isNewerThanLocal)) {
+      if (hasUpdate) {
         return {
           hasUpdate: true,
+          remoteVersion,
+          remoteVersionLabel,
           remoteUpdatedAt: remoteState.meta.updatedAt,
           localUpdatedAt: currentState?.meta?.updatedAt || "",
           remoteState
@@ -1402,6 +1545,7 @@
       const fileState = await fetchDefaultProfileTxt(DEFAULT_PROFILE_URL);
       currentState = fileState;
       sourceType = "profile.txt";
+      setLastSeenServerVersion(fileState.meta?.sourceOrigin?.serverVersion);
       notifyListeners();
       return { state: getState(), source: sourceType };
     } catch (err) {
@@ -1428,6 +1572,9 @@
 
     if (sourceOrigin) {
       normalized.meta.sourceOrigin = normalizeSourceOrigin(sourceOrigin);
+      if (normalized.meta.sourceOrigin.serverVersion) {
+        setLastSeenServerVersion(normalized.meta.sourceOrigin.serverVersion);
+      }
     } else if (markEdited) {
       normalized.meta.sourceOrigin = {
         ...prevOrigin,
@@ -1515,6 +1662,9 @@
             fileName: file.name,
             label: file.name.replace(/\.txt$/i, ""),
             serverUpdatedAt: String(parsed?.meta?.sourceOrigin?.serverUpdatedAt || ""),
+            serverVersion: String(parsed?.meta?.sourceOrigin?.serverVersion || ""),
+            serverVersionLabel: String(parsed?.meta?.sourceOrigin?.serverVersionLabel || ""),
+            serverContentHash: String(parsed?.meta?.sourceOrigin?.serverContentHash || ""),
             editedLocally: false
           };
 
@@ -1955,6 +2105,7 @@
     AUTO_BACKUP_STORAGE_KEY,
     FORM_DRAFT_STORAGE_KEY,
     DEFAULT_PROFILE_URL,
+    DEFAULT_VERSION_URL,
     DEFAULT_ITEMS_PER_PAGE,
     MAX_BOOKMARKS,
     MAX_URL_LENGTH_WARN,
@@ -1973,6 +2124,7 @@
     compressImageFileToDataUrl,
     loadState,
     checkDefaultProfileUpdate,
+    dismissServerVersion,
     resetToDefaultProfileTxt,
     getState,
     getSourceType,
