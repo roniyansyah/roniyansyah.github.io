@@ -43,8 +43,8 @@
       "icon": "user",
       "data": {
         "avatar": "./assets/avatar.jpg",
-        "fullName": "Nama Lengkap Anda",
-        "nickName": "Panggilan",
+        "fullName": "Roniyansyah",
+        "nickName": "Roni",
         "titlePrefix": "",
         "titleSuffix": "S.Kom.",
         "professionalTitle": "S.Kom.",
