@@ -1,42 +1,42 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Aplikasi web statis portabel tanpa framework untuk mengelola profil, portofolio, resume, dan surat lamaran dengan penyimpanan lokal, backup .txt, dan shareable link." />
+  <meta name="description" content="Portable static web application built with pure HTML, CSS, and JavaScript to manage profiles, portfolios, resumes, and cover letters." />
   <meta property="og:title" content="Portable Profile, Resume &amp; Cover Letter Builder" />
-  <meta property="og:description" content="Aplikasi web statis portabel untuk mengelola profil, portofolio, resume, dan surat lamaran." />
+  <meta property="og:description" content="Portable static web application to manage profiles, portfolios, resumes, and cover letters." />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="robots" id="meta-robots" content="index, follow" />
   <title>Portable Profile, Resume &amp; Cover Letter Builder</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
+  <link rel="stylesheet" href="./assets/fonts/fonts.css" />
   <link rel="stylesheet" href="./style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js" defer></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
+  <script src="./vendor/lz-string.min.js" defer></script>
+  <script src="./vendor/lucide.min.js" defer></script>
+  <script src="./assets/fonts/fonts-manifest.js" defer></script>
 </head>
 <body data-page="profile">
 
-  <!-- Skip link untuk aksesibilitas keyboard -->
-  <a href="#main-content" class="skip-link">Lewati ke konten utama</a>
+  <!-- Skip link for keyboard accessibility -->
+  <a href="#main-content" class="skip-link">Skip to main content</a>
 
-  <!-- Banner Notifikasi saat URL memiliki data berbagi (#data= atau ?data=) -->
+  <!-- Shared Link Notification Banner (#data= or ?data=) -->
   <div id="shared-link-banner" class="shared-banner" hidden aria-live="polite">
     <div class="shared-banner-inner">
       <p class="shared-banner-text">
-        <strong>Shared Profile Mode:</strong> Anda sedang melihat data profil dari tautan berbagi.
+        <strong>Shared Profile Mode:</strong> You are viewing profile data from a shared link.
       </p>
       <div class="shared-banner-actions">
         <button type="button" id="btn-shared-download-txt" class="btn-banner btn-banner-primary">Download .txt</button>
-        <button type="button" id="btn-shared-save-local" class="btn-banner btn-banner-secondary">Simpan ke Perangkat</button>
-        <a href="studio.html" id="btn-shared-open-studio" class="btn-banner btn-banner-outline">Buka di Studio</a>
+        <button type="button" id="btn-shared-save-local" class="btn-banner btn-banner-secondary">Save to Device</button>
+        <a href="studio.html" id="btn-shared-open-studio" class="btn-banner btn-banner-outline">Open in Studio</a>
       </div>
     </div>
   </div>
 
-  <!-- Banner Notifikasi Update ./profile.txt / Mode File:// -->
+  <!-- ./profile.txt Update / file:// Mode Notice Banner -->
   <div id="profile-notice-banner" class="notice-banner" hidden aria-live="polite">
     <div class="shared-banner-inner">
       <p id="profile-notice-text" class="shared-banner-text"></p>
@@ -44,19 +44,19 @@
     </div>
   </div>
 
-  <!-- Navigasi Desktop & Hamburger Mobile -->
-  <nav class="nav-desktop" aria-label="Navigasi Utama">
+  <!-- Desktop Navigation & Mobile Hamburger -->
+  <nav class="nav-desktop" aria-label="Main Navigation">
     <div class="nav-container">
       <a href="index.html" class="logo" id="nav-brand">Profile.</a>
       <div class="nav-right-group">
         <ul class="nav-links" id="desktop-nav-links">
           <li><a href="#biodata-section">Biodata</a></li>
-          <li><a href="#profile-sections-container" id="nav-profile-sections-link">Profil (12)</a></li>
+          <li><a href="#profile-sections-container" id="nav-profile-sections-link">Profile (12)</a></li>
         </ul>
         <div class="nav-desktop-actions">
           <button type="button" id="btn-nav-print-pdf" class="btn-nav-action" data-nav-print-pdf="1">
             <i data-lucide="printer" class="ui-icon" aria-hidden="true"></i>
-            <span>Print to PDF</span>
+            <span>Print / Save PDF</span>
           </button>
           <a
             id="btn-nav-share-whatsapp"
@@ -75,7 +75,7 @@
           class="hamburger-btn"
           type="button"
           onclick="toggleMenu()"
-          aria-label="Buka atau tutup menu navigasi"
+          aria-label="Open or close navigation menu"
           aria-expanded="false"
           aria-controls="mobile-menu"
         >
@@ -87,16 +87,16 @@
     </div>
   </nav>
 
-  <!-- Menu Navigasi Mobile -->
+  <!-- Mobile Navigation Drawer -->
   <div id="mobile-menu" class="mobile-drawer" aria-hidden="true">
     <ul class="mobile-links" id="mobile-nav-links">
       <li><a href="#biodata-section" onclick="toggleMenu(false)">Biodata</a></li>
-      <li><a href="#profile-sections-container" id="mobile-nav-profile-link" onclick="toggleMenu(false)">Profil (12)</a></li>
+      <li><a href="#profile-sections-container" id="mobile-nav-profile-link" onclick="toggleMenu(false)">Profile (12)</a></li>
     </ul>
     <div class="mobile-drawer-actions">
       <button type="button" id="btn-mobile-print-pdf" class="mobile-action-btn" data-nav-print-pdf="1">
         <i data-lucide="printer" class="ui-icon" aria-hidden="true"></i>
-        <span>Print to PDF</span>
+        <span>Print / Save PDF</span>
       </button>
       <a
         id="btn-mobile-share-whatsapp"
@@ -114,15 +114,15 @@
 
   <main id="main-content" class="content-wrapper" tabindex="-1">
 
-    <!-- Hero Section (Menampilkan Summary Bio + Ringkasan Judul Experience & Project) -->
+    <!-- Hero Section -->
     <header class="hero-section" id="profile-hero">
       <div class="hero-container" id="hero-content">
         <div class="profile-frame" id="hero-avatar-frame">
-          <img id="hero-avatar-img" class="avatar-img" alt="Foto Profil" referrerpolicy="no-referrer" hidden />
+          <img id="hero-avatar-img" class="avatar-img" alt="Profile Photo" referrerpolicy="no-referrer" hidden />
           <div class="avatar-placeholder" id="hero-initials">CV</div>
         </div>
         <div class="hero-text">
-          <h1 id="hero-name">Memuat Profil...</h1>
+          <h1 id="hero-name">Loading Profile...</h1>
           <p class="subtitle" id="hero-headline"></p>
           <p class="summary" id="hero-summary"></p>
           <div id="hero-meta-strip" class="hero-meta-strip" hidden></div>
@@ -131,7 +131,7 @@
       </div>
     </header>
 
-    <!-- Biodata Terfilter (mengikuti settings.biodataVisibility -> profileResume) -->
+    <!-- Filtered Biodata -->
     <section id="biodata-section" class="section profile-group-section section-tone-1">
       <h2 class="section-title">
         <i data-lucide="id-card" class="section-icon" aria-hidden="true"></i>
@@ -140,25 +140,25 @@
       <div id="profile-biodata" class="biodata-grid"></div>
     </section>
 
-    <!-- Container Dinamis 12 Kelompok Profil -->
+    <!-- Dynamic 12 Profile Sections Container -->
     <div id="profile-sections-container" class="profile-sections-stack"></div>
 
   </main>
 
-  <!-- Floating Table of Contents (ToC) + Scrollspy + Anchor Navigation -->
-  <aside id="floating-toc" class="floating-toc is-faded" aria-label="Daftar Isi Bagian Profil">
+  <!-- Floating Table of Contents (ToC) + Scrollspy -->
+  <aside id="floating-toc" class="floating-toc is-faded" aria-label="Profile Sections Table of Contents">
     <div class="toc-header">
-      <span class="toc-title">Daftar Bagian</span>
+      <span class="toc-title">Sections</span>
       <button
         type="button"
         id="toc-mobile-toggle"
         class="toc-mobile-btn"
         aria-expanded="false"
         aria-controls="floating-toc-list"
-        title="Lompat ke bagian profil"
+        title="Jump to profile section"
       >
         <i data-lucide="list" class="ui-icon" aria-hidden="true"></i>
-        <span id="toc-mobile-label">Menu</span>
+        <span id="toc-mobile-label">Sections</span>
       </button>
     </div>
     <ul id="floating-toc-list" class="toc-list"></ul>
@@ -179,7 +179,7 @@
     <span class="whatsapp-fab-label">WhatsApp</span>
   </a>
 
-  <!-- Modal Pagination untuk Load More -->
+  <!-- Pagination Modal for Load More -->
   <div
     id="section-pagination-modal"
     class="pg-modal-backdrop"
@@ -193,19 +193,19 @@
         <div class="pg-modal-title-wrap">
           <span id="pg-modal-icon"></span>
           <div>
-            <h2 id="pg-modal-title">Detail Bagian</h2>
+            <h2 id="pg-modal-title">Section Details</h2>
             <p id="pg-modal-subtitle" class="pg-modal-subtitle"></p>
           </div>
         </div>
-        <button type="button" id="pg-modal-close" class="pg-modal-close" aria-label="Tutup modal">&times;</button>
+        <button type="button" id="pg-modal-close" class="pg-modal-close" aria-label="Close modal">&times;</button>
       </div>
       <div class="pg-modal-search-bar">
         <input
           type="search"
           id="pg-modal-search-input"
           class="pg-modal-search-input"
-          placeholder="Cari item di bagian ini..."
-          aria-label="Cari item pada bagian ini"
+          placeholder="Search items in this section..."
+          aria-label="Search items in this section"
         />
       </div>
       <div id="pg-modal-body" class="pg-modal-body"></div>
@@ -213,7 +213,7 @@
     </div>
   </div>
 
-  <!-- Modal Lightbox Foto (Project, Sertifikat, Dokumentasi) -->
+  <!-- Photo Lightbox Modal -->
   <div
     id="image-lightbox-modal"
     class="lightbox-backdrop"
@@ -225,15 +225,15 @@
     <div class="lightbox-card">
       <div class="lightbox-header">
         <p id="lightbox-caption" class="lightbox-caption"></p>
-        <button type="button" id="lightbox-close" class="pg-modal-close" aria-label="Tutup pratinjau foto">&times;</button>
+        <button type="button" id="lightbox-close" class="pg-modal-close" aria-label="Close photo preview">&times;</button>
       </div>
       <div class="lightbox-body">
-        <img id="lightbox-img" class="lightbox-img" alt="Pratinjau Foto" referrerpolicy="no-referrer" />
+        <img id="lightbox-img" class="lightbox-img" alt="Photo Preview" referrerpolicy="no-referrer" />
       </div>
     </div>
   </div>
 
-  <!-- Modal Pratinjau Siap Cetak A4 (Print to PDF) -->
+  <!-- A4 Print Preview & Direct PDF Download Modal -->
   <div
     id="profile-print-modal"
     class="pg-modal-backdrop print-modal-backdrop"
@@ -251,17 +251,17 @@
         <div class="pg-modal-title-wrap">
           <i data-lucide="printer" class="section-icon" aria-hidden="true"></i>
           <div>
-            <h2 id="profile-print-modal-title">Pratinjau Siap Cetak (PDF / A4)</h2>
-            <p id="profile-print-modal-subtitle" class="pg-modal-subtitle">Semua bagian dan item siap dicetak tanpa terpotong.</p>
+            <h2 id="profile-print-modal-title">Print Preview &amp; Export (PDF / A4)</h2>
+            <p id="profile-print-modal-subtitle" class="pg-modal-subtitle">All selected sections and items are ready for A4 export.</p>
           </div>
         </div>
-        <button type="button" id="profile-print-modal-close" class="pg-modal-close" aria-label="Tutup pratinjau cetak">&times;</button>
+        <button type="button" id="profile-print-modal-close" class="pg-modal-close" aria-label="Close print preview">&times;</button>
       </div>
 
-      <div id="print-mobile-tabs" class="print-mobile-tabs" role="tablist" aria-label="Navigasi pratinjau cetak">
+      <div id="print-mobile-tabs" class="print-mobile-tabs" role="tablist" aria-label="Print preview navigation">
         <button type="button" class="print-mobile-tab-btn is-active" data-print-mobile-tab="preview" role="tab" aria-selected="true">
           <i data-lucide="file-text" class="ui-icon" aria-hidden="true"></i>
-          <span id="print-mobile-tab-preview-label">Pratinjau A4</span>
+          <span id="print-mobile-tab-preview-label">A4 Preview</span>
         </button>
         <button type="button" class="print-mobile-tab-btn" data-print-mobile-tab="settings" role="tab" aria-selected="false">
           <i data-lucide="sliders-horizontal" class="ui-icon" aria-hidden="true"></i>
@@ -269,25 +269,29 @@
         </button>
         <button type="button" class="print-mobile-tab-btn" data-print-mobile-tab="content" role="tab" aria-selected="false">
           <i data-lucide="list-checks" class="ui-icon" aria-hidden="true"></i>
-          <span>Pilih Isi</span>
+          <span>Select Content</span>
         </button>
       </div>
 
       <div id="print-preview-workspace" class="print-preview-workspace">
-        <aside id="print-controls-sidebar" class="print-controls-sidebar" aria-label="Pengaturan cetak A4">
+        <aside id="print-controls-sidebar" class="print-controls-sidebar" aria-label="A4 Print Settings">
           <section id="print-settings-card" class="print-sidebar-card" data-tab-panel="settings">
-            <h3 class="print-sidebar-card-title">Tipografi &amp; Margin A4</h3>
+            <h3 class="print-sidebar-card-title">A4 Typography &amp; Margins</h3>
             <div class="print-sidebar-grid-2">
               <label class="print-ctrl-field">
-                <span>Jenis Font</span>
-                <select id="print-opt-font" aria-label="Jenis font cetak PDF">
-                  <option value="arial" selected>Arial</option>
-                  <option value="calibri">Calibri</option>
-                  <option value="times">Times New Roman</option>
+                <span>Font Family</span>
+                <select id="print-opt-font" aria-label="PDF Font Family">
+                  <option value="plus-jakarta-sans" selected>Plus Jakarta Sans (Local)</option>
+                  <option value="inter">Inter (Local)</option>
+                  <option value="roboto">Roboto (Local)</option>
+                  <option value="lora">Lora Serif (Local)</option>
+                  <option value="arial">Arial (System)</option>
+                  <option value="calibri">Calibri (System)</option>
+                  <option value="times">Times New Roman (System)</option>
                 </select>
               </label>
               <label class="print-ctrl-field">
-                <span>Margin A4</span>
+                <span>A4 Margin</span>
                 <div class="print-input-unit">
                   <input
                     type="number"
@@ -296,15 +300,15 @@
                     max="35"
                     step="1"
                     value="12"
-                    aria-label="Margin kertas A4 dalam satuan milimeter"
+                    aria-label="A4 page margin in millimeters"
                   />
                   <span class="print-unit-suffix">mm</span>
                 </div>
               </label>
             </div>
 
-            <div class="print-sidebar-sublabel">Ukuran Font Resume (pt)</div>
-            <div class="print-font-sizes-group" role="group" aria-label="Ukuran Font Resume (pt)">
+            <div class="print-sidebar-sublabel">Font Sizes (pt)</div>
+            <div class="print-font-sizes-group" role="group" aria-label="Font Sizes (pt)">
               <label class="print-ctrl-field print-fs-field">
                 <span>Heading</span>
                 <div class="print-input-unit">
@@ -315,7 +319,7 @@
                     max="36"
                     step="0.5"
                     value="18"
-                    aria-label="Ukuran font Heading (pt)"
+                    aria-label="Heading font size (pt)"
                   />
                   <span class="print-unit-suffix">pt</span>
                 </div>
@@ -330,7 +334,7 @@
                     max="24"
                     step="0.5"
                     value="11.5"
-                    aria-label="Ukuran font Sub Heading (pt)"
+                    aria-label="Sub Heading font size (pt)"
                   />
                   <span class="print-unit-suffix">pt</span>
                 </div>
@@ -345,7 +349,7 @@
                     max="18"
                     step="0.5"
                     value="9.5"
-                    aria-label="Ukuran font Body (pt)"
+                    aria-label="Body font size (pt)"
                   />
                   <span class="print-unit-suffix">pt</span>
                 </div>
@@ -360,7 +364,7 @@
                     max="15"
                     step="0.5"
                     value="8.2"
-                    aria-label="Ukuran font Sub Body (pt)"
+                    aria-label="Sub Body font size (pt)"
                   />
                   <span class="print-unit-suffix">pt</span>
                 </div>
@@ -370,36 +374,36 @@
             <div class="print-modal-options">
               <label class="print-opt-check">
                 <input type="checkbox" id="print-opt-images" checked />
-                <span>Foto &amp; Gambar</span>
+                <span>Photos &amp; Images</span>
               </label>
               <label class="print-opt-check">
                 <input type="checkbox" id="print-opt-urls" checked />
-                <span>URL Tautan</span>
+                <span>Link URLs</span>
               </label>
             </div>
           </section>
 
           <section id="print-content-card" class="print-sidebar-card" data-tab-panel="content">
-            <h3 class="print-sidebar-card-title">Pemotongan &amp; Pilihan Isi</h3>
-            <div class="print-mode-segmented" role="group" aria-label="Mode pemotongan dan pilihan isi cetak A4">
+            <h3 class="print-sidebar-card-title">Pagination &amp; Content</h3>
+            <div class="print-mode-segmented" role="group" aria-label="Pagination and content selection mode">
               <button type="button" class="print-mode-seg-btn is-active" data-print-break-mode="auto">
-                Otomatis (Jaga Kartu)
+                Auto (Keep Cards Intact)
               </button>
               <button type="button" class="print-mode-seg-btn" data-print-break-mode="custom">
-                Custom (Pilih Bagian &amp; Item)
+                Custom (Select Sections &amp; Items)
               </button>
             </div>
 
             <p id="print-auto-hint" class="print-mode-hint">
-              Seluruh bagian dan item otomatis dicetak dengan menjaga kartu tetap utuh tanpa terpotong di batas halaman A4.
+              All sections and items are paginated automatically while keeping cards intact across A4 page boundaries.
             </p>
 
             <div id="print-custom-panel" class="print-custom-panel" hidden>
               <div class="print-custom-panel-head">
-                <p id="print-custom-summary" class="print-custom-summary">Semua bagian &amp; item aktif</p>
+                <p id="print-custom-summary" class="print-custom-summary">All sections &amp; items active</p>
                 <div class="print-custom-panel-actions">
-                  <button type="button" id="btn-print-custom-select-all" class="btn-mini">Pilih Semua</button>
-                  <button type="button" id="btn-print-custom-clear-all" class="btn-mini">Kosongkan</button>
+                  <button type="button" id="btn-print-custom-select-all" class="btn-mini">Select All</button>
+                  <button type="button" id="btn-print-custom-clear-all" class="btn-mini">Clear All</button>
                 </div>
               </div>
               <div id="print-custom-list" class="print-custom-list"></div>
@@ -414,23 +418,28 @@
 
       <div class="print-modal-footer-bar">
         <div class="print-footer-left">
-          <button type="button" id="btn-print-reset-breaks" class="btn-mini" hidden>Reset Potongan Halaman</button>
+          <button type="button" id="btn-print-reset-breaks" class="btn-mini" hidden>Reset Page Breaks</button>
+          <button type="button" id="btn-print-reset-all" class="btn-mini">Reset Settings</button>
         </div>
         <div class="print-modal-actions">
-          <button type="button" id="btn-print-modal-cancel" class="btn-secondary-action btn-sm-action">Tutup</button>
-          <button type="button" id="btn-print-modal-execute" class="btn-primary btn-sm-action">
+          <button type="button" id="btn-print-modal-cancel" class="btn-secondary-action btn-sm-action">Close</button>
+          <button type="button" id="btn-print-modal-execute" class="btn-secondary-action btn-sm-action" title="Open native browser print dialog">
             <i data-lucide="printer" class="ui-icon" aria-hidden="true"></i>
-            <span>Cetak / Simpan PDF (A4)</span>
+            <span>Browser Print</span>
+          </button>
+          <button type="button" id="btn-print-modal-download-pdf" class="btn-primary btn-sm-action">
+            <i data-lucide="download" class="ui-icon" aria-hidden="true"></i>
+            <span>Download PDF (A4)</span>
           </button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Kontainer Khusus Cetak A4 (Tidak mengubah halaman profil utama) -->
+  <!-- Dedicated A4 Print Container -->
   <div id="profile-print-sheet" class="profile-print-only-sheet print-sheet-surface" aria-hidden="true"></div>
 
-  <!-- Toast / Notifikasi Non-Blocking -->
+  <!-- Non-Blocking Toast -->
   <div id="app-toast" class="app-toast" role="status" aria-live="polite" hidden></div>
 
   <footer class="main-footer" id="main-footer">

@@ -42,7 +42,7 @@
     "bio": {
       "icon": "user",
       "data": {
-        "avatar": "",
+        "avatar": "/assets/avatar.jpg",
         "fullName": "Nama Lengkap Anda",
         "nickName": "Panggilan",
         "titlePrefix": "",
@@ -70,7 +70,7 @@
         "whatsappEnabled": true,
         "whatsappNumber": "6281234567890",
         "whatsappMessage": "Halo, saya ingin terhubung terkait profil/portofolio Anda.",
-        "signature": ""
+        "signature": "/assets/signature.png"
       }
     },
     "education": {

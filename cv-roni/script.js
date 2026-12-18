@@ -26,6 +26,63 @@
 
   const PROFILE_SECTION_ORDER = SECTION_ORDER.filter((key) => key !== "bio");
 
+  const PRINT_PREFS_STORAGE_KEY = "portable_profile_builder_print_prefs_v1";
+
+  const DEFAULT_PRINT_FONTS = [
+    {
+      id: "plus-jakarta-sans",
+      label: "Plus Jakarta Sans (Local)",
+      family: '"Plus Jakarta Sans", Arial, Helvetica, sans-serif'
+    },
+    {
+      id: "inter",
+      label: "Inter (Local)",
+      family: '"Inter", Arial, Helvetica, sans-serif'
+    },
+    {
+      id: "roboto",
+      label: "Roboto (Local)",
+      family: '"Roboto", Arial, Helvetica, sans-serif'
+    },
+    {
+      id: "lora",
+      label: "Lora Serif (Local)",
+      family: '"Lora", Georgia, "Times New Roman", serif'
+    },
+    {
+      id: "arial",
+      label: "Arial (System)",
+      family: "Arial, Helvetica, sans-serif"
+    },
+    {
+      id: "calibri",
+      label: "Calibri (System)",
+      family: 'Calibri, "Carlito", "Segoe UI", Arial, sans-serif'
+    },
+    {
+      id: "times",
+      label: "Times New Roman (System)",
+      family: '"Times New Roman", Times, serif'
+    }
+  ];
+
+  const DEFAULT_PRINT_PREFS = {
+    printIncludeImages: true,
+    printIncludeUrls: true,
+    printFontFamily: "plus-jakarta-sans",
+    printFontSizes: {
+      heading: 18,
+      subHeading: 11.5,
+      body: 9.5,
+      subBody: 8.2
+    },
+    printMarginMm: 12,
+    printBreakMode: "auto",
+    printManualBreaks: {},
+    printExcludedSections: {},
+    printExcludedItems: {}
+  };
+
   const profileUiState = {
     activeTocSection: "biodata",
     modalSectionKey: null,
@@ -36,7 +93,7 @@
     printTriggerEl: null,
     printIncludeImages: true,
     printIncludeUrls: true,
-    printFontFamily: "arial",
+    printFontFamily: "plus-jakarta-sans",
     printFontSizes: {
       heading: 18,
       subHeading: 11.5,
@@ -50,6 +107,8 @@
     printExcludedItems: {},
     printMobileTab: "preview",
     printExpandedCustomSections: {},
+    printPrefsLoaded: false,
+    isGeneratingPdf: false,
     savedPrintTitle: null
   };
 
@@ -57,17 +116,20 @@
     activeTab: "edit",
     activeGroup: "bio",
     activeSettingsSection: "items",
+    activeResumeSection: "toolbar",
     editingItemId: null,
     itemFilterQuery: "",
-    resumeLang: "id",
-    coverLetterLang: "id",
-    resumeTemplate: "clean-modern",
-    coverLetterTemplate: "formal-standard",
+    resumeLang: null,
+    coverLetterLang: null,
+    resumeTemplate: null,
+    coverLetterTemplate: null,
     mobileClPreview: false,
     coverLetterDraft: null,
     forceEditorRender: false,
     activeModal: null,
     modalTriggerEl: null,
+    itemsPerPageEditMode: false,
+    itemsPerPageDraft: 7,
     themeEditMode: false,
     themeDraft: null,
     privacyEditMode: false,
@@ -85,18 +147,20 @@
       coverLetter: null
     },
     draftBannerDismissedSession: false,
+    renamingBookmarkId: null,
+    pendingImport: null,
     savedPrintTitle: null
   };
 
   let scrollSpyBound = false;
   let tocFadeTimer = null;
   let toastTimer = null;
-  let clDebounceTimer = null;
   let draftDebounceTimer = null;
   let lastRenderedSignature = "";
   let confirmResolveFn = null;
   let confirmTriggerEl = null;
   let confirmPrevOverflow = "";
+  const vendorScriptPromises = new Map();
 
   // =========================================================================
   // UTILITAS UI, KEAMANAN TEKS & NOTIFIKASI
@@ -119,10 +183,64 @@
     return String(url || "").trim();
   }
 
+  function getFallbackIconPaths(iconName) {
+    switch (iconName) {
+      case "printer":
+        return '<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>';
+      case "download":
+        return '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>';
+      case "message-circle":
+        return '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>';
+      case "mail":
+        return '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>';
+      case "map-pin":
+        return '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>';
+      case "phone":
+        return '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>';
+      case "copy":
+        return '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>';
+      case "chevron-right":
+        return '<path d="m9 18 6-6-6-6"/>';
+      case "chevron-down":
+        return '<path d="m6 9 6 6 6-6"/>';
+      case "list":
+        return '<line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>';
+      case "arrow-up-right":
+        return '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>';
+      case "scissors":
+        return '<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>';
+      case "corner-down-right":
+        return '<polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>';
+      case "maximize-2":
+        return '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/>';
+      default:
+        return '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/>';
+    }
+  }
+
   function refreshIcons(rootEl = document) {
     if (global.lucide && typeof global.lucide.createIcons === "function") {
       global.lucide.createIcons({ root: rootEl });
+      return;
     }
+    const scope = rootEl && typeof rootEl.querySelectorAll === "function" ? rootEl : document;
+    scope.querySelectorAll("i[data-lucide]").forEach((node) => {
+      const iconName = node.getAttribute("data-lucide") || "";
+      const cls = node.className || "ui-icon";
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("width", "18");
+      svg.setAttribute("height", "18");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "2");
+      svg.setAttribute("stroke-linecap", "round");
+      svg.setAttribute("stroke-linejoin", "round");
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("class", cls);
+      svg.innerHTML = getFallbackIconPaths(iconName);
+      node.replaceWith(svg);
+    });
   }
 
   function iconTag(iconName, className = "ui-icon") {
@@ -145,6 +263,110 @@
 
   function delayMs(ms = 420) {
     return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function normalizeVendorScriptSrc(src) {
+    return String(src || "").trim().replace(/^\.\//, "");
+  }
+
+  function ensureScriptLoaded(src) {
+    const cleanSrc = String(src || "").trim();
+    const key = normalizeVendorScriptSrc(cleanSrc);
+    if (!key) {
+      return Promise.reject(new Error("Empty vendor script path."));
+    }
+    if (vendorScriptPromises.has(key)) {
+      return vendorScriptPromises.get(key);
+    }
+
+    const existing = Array.from(document.querySelectorAll("script[src]")).find((el) => {
+      const attr = el.getAttribute("src") || "";
+      return normalizeVendorScriptSrc(attr) === key;
+    });
+
+    if (existing && existing.dataset.vendorLoaded === "1") {
+      const done = Promise.resolve(true);
+      vendorScriptPromises.set(key, done);
+      return done;
+    }
+
+    const promise = new Promise((resolve, reject) => {
+      const scriptEl = existing || document.createElement("script");
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        vendorScriptPromises.delete(key);
+        if (!existing && scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
+        reject(new Error(`Timeout memuat library lokal: ${cleanSrc}`));
+      }, 15000);
+
+      const onLoad = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        scriptEl.dataset.vendorLoaded = "1";
+        resolve(true);
+      };
+      const onError = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        vendorScriptPromises.delete(key);
+        if (!existing && scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
+        reject(new Error(`Gagal memuat library lokal: ${cleanSrc}`));
+      };
+
+      scriptEl.addEventListener("load", onLoad, { once: true });
+      scriptEl.addEventListener("error", onError, { once: true });
+      if (!existing) {
+        scriptEl.src = cleanSrc;
+        scriptEl.async = true;
+        (document.head || document.documentElement).appendChild(scriptEl);
+      }
+    });
+
+    vendorScriptPromises.set(key, promise);
+    return promise;
+  }
+
+  async function ensurePdfExportLibs() {
+    if (typeof global.html2canvas === "function" && global.jspdf && typeof global.jspdf.jsPDF === "function") {
+      return true;
+    }
+    await Promise.all([
+      ensureScriptLoaded("./vendor/html2canvas.min.js"),
+      ensureScriptLoaded("./vendor/jspdf.umd.min.js")
+    ]);
+    if (typeof global.html2canvas !== "function" || !(global.jspdf && typeof global.jspdf.jsPDF === "function")) {
+      throw new Error("Library PDF (html2canvas / jsPDF) belum siap.");
+    }
+    return true;
+  }
+
+  async function ensureDocxExportLibs() {
+    if (global.docx && typeof global.saveAs === "function") {
+      return true;
+    }
+    await Promise.all([
+      ensureScriptLoaded("./vendor/docx.umd.js"),
+      ensureScriptLoaded("./vendor/FileSaver.min.js")
+    ]);
+    if (!global.docx || typeof global.saveAs !== "function") {
+      throw new Error("Library DOCX / FileSaver tidak tersedia.");
+    }
+    return true;
+  }
+
+  function clampItemsPerPageDraft(rawValue, fallback = 7) {
+    if (APP() && typeof APP().normalizeItemsPerPage === "function") {
+      const parsed = Number.parseInt(String(rawValue ?? "").trim(), 10);
+      if (!Number.isFinite(parsed)) return APP().normalizeItemsPerPage(fallback);
+      return APP().normalizeItemsPerPage(parsed);
+    }
+    const num = Number.parseInt(String(rawValue ?? "").trim(), 10);
+    if (!Number.isFinite(num)) return Math.min(100, Math.max(1, Number.parseInt(String(fallback), 10) || 7));
+    return Math.min(100, Math.max(1, num));
   }
 
   function setProcessStatus(boxId, status, message) {
@@ -294,8 +516,8 @@
 
   function applyPlaceholders(text, cl = {}) {
     return String(text || "")
-      .replace(/\{\{\s*company\s*\}\}/gi, String(cl.company || ""))
-      .replace(/\{\{\s*position\s*\}\}/gi, String(cl.position || ""))
+      .replace(/\{\{\s*(?:company|institution)\s*\}\}/gi, String(cl.company || ""))
+      .replace(/\{\{\s*(?:position|program|target)\s*\}\}/gi, String(cl.position || ""))
       .replace(/\{\{\s*recipient\s*\}\}/gi, String(cl.recipient || ""));
   }
 
@@ -546,7 +768,7 @@
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-|-$/g, "");
         APP().exportTxt(current, `${slug || "shared-profile"}.txt`, { publicOnly: true });
-        showToast("File .txt publik diunduh.");
+        showToast("Public .txt file downloaded.");
       });
     }
 
@@ -555,7 +777,7 @@
       btnSaveLocal.addEventListener("click", () => {
         const saved = APP().saveSharedStateToDevice();
         if (saved) {
-          showToast("Profil tersimpan ke perangkat ini.");
+          showToast("Profile saved to this device.");
         }
       });
     }
@@ -576,16 +798,46 @@
     const actionsEl = document.getElementById("profile-notice-actions");
     if (!banner || !textEl || !actionsEl) return;
 
+    const isStudio = document.body.getAttribute("data-page") === "studio";
+
     if (loadResult && loadResult.error) {
       banner.hidden = false;
       textEl.textContent = loadResult.error;
-      const isStudio = document.body.getAttribute("data-page") === "studio";
       actionsEl.innerHTML = isStudio
         ? `<button type="button" id="btn-notice-open-backup" class="btn-banner btn-banner-primary">Buka Import .txt</button>`
-        : `<a href="studio.html" class="btn-banner btn-banner-primary">Buka Studio &amp; Import .txt</a>`;
+        : `
+          <label class="btn-banner btn-banner-primary notice-file-btn">
+            <span>Import .txt</span>
+            <input type="file" id="notice-import-txt-input" accept=".txt,application/json" aria-label="Import profile .txt file" />
+          </label>
+          <a href="studio.html" class="btn-banner btn-banner-outline">Open Studio</a>
+        `;
       const btnOpen = document.getElementById("btn-notice-open-backup");
       if (btnOpen) {
         btnOpen.addEventListener("click", () => openStudioModal("backup", btnOpen));
+      }
+      const noticeFileInput = document.getElementById("notice-import-txt-input");
+      if (noticeFileInput) {
+        noticeFileInput.addEventListener("change", async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file || !APP()) return;
+          try {
+            const res = await APP().importTxt(file);
+            banner.hidden = true;
+            showToast(
+              isStudio
+                ? `Profil dimuat dari ${res.fileName}.`
+                : `Loaded profile from ${res.fileName}.`
+            );
+          } catch (err) {
+            showToast(
+              err.message || (isStudio ? "Gagal mengimpor file .txt." : "Failed to import .txt file."),
+              true
+            );
+          } finally {
+            noticeFileInput.value = "";
+          }
+        });
       }
       return;
     }
@@ -595,11 +847,18 @@
         if (!res || !res.hasUpdate) return;
         banner.hidden = false;
         const versionNote = res.remoteVersionLabel ? ` (${res.remoteVersionLabel})` : "";
-        textEl.textContent = `Tersedia pembaruan pada ./profile.txt${versionNote} yang lebih baru dari data lokal Anda.`;
-        actionsEl.innerHTML = `
-          <button type="button" id="btn-load-remote-profile" class="btn-banner btn-banner-primary">Muat Versi Baru</button>
-          <button type="button" id="btn-dismiss-remote-update" class="btn-banner btn-banner-outline">Abaikan Versi Ini</button>
-        `;
+        textEl.textContent = isStudio
+          ? `Tersedia versi lebih baru di ./profile.txt${versionNote} dibanding data lokal browser Anda.`
+          : `A newer update is available in ./profile.txt${versionNote} compared to your local data.`;
+        actionsEl.innerHTML = isStudio
+          ? `
+            <button type="button" id="btn-load-remote-profile" class="btn-banner btn-banner-primary">Muat Versi Baru</button>
+            <button type="button" id="btn-dismiss-remote-update" class="btn-banner btn-banner-outline">Abaikan Versi Ini</button>
+          `
+          : `
+            <button type="button" id="btn-load-remote-profile" class="btn-banner btn-banner-primary">Load New Version</button>
+            <button type="button" id="btn-dismiss-remote-update" class="btn-banner btn-banner-outline">Dismiss This Version</button>
+          `;
         const btnLoad = document.getElementById("btn-load-remote-profile");
         if (btnLoad) {
           btnLoad.addEventListener("click", () => {
@@ -614,7 +873,11 @@
               sourceOrigin: res.remoteState?.meta?.sourceOrigin
             });
             banner.hidden = true;
-            showToast("Data diperbarui dari ./profile.txt (backup lama tersimpan).");
+            showToast(
+              isStudio
+                ? "Profil diperbarui dari ./profile.txt (cadangan sebelumnya disimpan)."
+                : "Profile updated from ./profile.txt (previous backup saved)."
+            );
           });
         }
         const btnDismiss = document.getElementById("btn-dismiss-remote-update");
@@ -624,7 +887,11 @@
               APP().dismissServerVersion(res.remoteVersion);
             }
             banner.hidden = true;
-            showToast("Notifikasi pembaruan versi ini disembunyikan.");
+            showToast(
+              isStudio
+                ? "Notifikasi pembaruan versi ini diabaikan."
+                : "Update notification for this version dismissed."
+            );
           });
         }
       }).catch(() => {});
@@ -672,7 +939,7 @@
               .join("")}
             ${
               extraCount > 0
-                ? `<li class="hero-highlight-more"><a href="#${escapeHtml(targetId)}" data-hero-jump="#${escapeHtml(targetId)}">+${extraCount} lainnya →</a></li>`
+                ? `<li class="hero-highlight-more"><a href="#${escapeHtml(targetId)}" data-hero-jump="#${escapeHtml(targetId)}">+${extraCount} more →</a></li>`
                 : ""
             }
           </ul>
@@ -685,7 +952,7 @@
       state.profile?.experience?.icon || "briefcase",
       "Experience",
       expItems,
-      (e) => (e.company ? `${e.role || "Posisi"} — ${e.company}` : e.role || "Pengalaman")
+      (e) => (e.company ? `${e.role || "Role"} — ${e.company}` : e.role || "Experience")
     );
 
     const projCard = buildGroupCard(
@@ -693,7 +960,7 @@
       state.profile?.project?.icon || "folder-git-2",
       "Project",
       projItems,
-      (p) => (p.year ? `${p.title || "Proyek"} (${p.year})` : p.title || "Proyek")
+      (p) => (p.year ? `${p.title || "Project"} (${p.year})` : p.title || "Project")
     );
 
     return `${expCard}${projCard}`;
@@ -739,7 +1006,7 @@
           avatarImg.hidden = true;
           initialsEl.hidden = false;
         };
-        avatarImg.alt = `Foto ${displayName}`;
+        avatarImg.alt = `Photo of ${displayName}`;
         avatarImg.src = safeAvatarUrl;
       } else {
         avatarImg.removeAttribute("src");
@@ -776,17 +1043,35 @@
       const socialItems = Array.isArray(state.profile?.socialMedia?.items)
         ? state.profile.socialMedia.items
         : [];
-      const linkedinItem = socialItems.find((soc) => {
-        if (!soc || soc.enabled === false || soc.visible === false || soc.hidden === true) return false;
-        const plat = String(soc.platform || "").trim().toLowerCase();
-        return plat.includes("linkedin") && Boolean(sanitizeUrl(soc.url));
-      });
+      const activeSocials = socialItems.filter(
+        (soc) => soc && soc.enabled !== false && soc.visible !== false && soc.hidden !== true && Boolean(sanitizeUrl(soc.url))
+      );
+      const linkedinItem = activeSocials.find((soc) =>
+        String(soc.platform || "").trim().toLowerCase().includes("linkedin")
+      );
       const safeLinkedinUrl = linkedinItem ? sanitizeUrl(linkedinItem.url) : "";
 
       if (safeLinkedinUrl) {
         metaParts.push(
           `<a class="hero-meta-linkedin-btn" href="${escapeHtml(safeLinkedinUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Visit LinkedIn"><span class="hero-linkedin-icon" aria-hidden="true">${SOCIAL_PLATFORM_META.linkedin.svg}</span><span>Visit LinkedIn</span></a>`
         );
+      } else {
+        const githubItem = activeSocials.find((soc) =>
+          String(soc.platform || "").trim().toLowerCase().includes("github")
+        );
+        const websiteItem = githubItem || activeSocials.find((soc) => {
+          const plat = String(soc.platform || "").trim().toLowerCase();
+          return plat.includes("web") || plat.includes("portfolio") || plat.includes("site") || plat.includes("blog");
+        }) || activeSocials[0];
+        const fallbackSocialUrl = websiteItem ? sanitizeUrl(websiteItem.url) : "";
+        if (fallbackSocialUrl) {
+          const isGh = Boolean(githubItem && websiteItem === githubItem);
+          const metaIcon = isGh ? SOCIAL_PLATFORM_META.github.svg : SOCIAL_PLATFORM_META.website.svg;
+          const btnLabel = isGh ? "Visit GitHub" : `Visit ${websiteItem.platform || "Website"}`;
+          metaParts.push(
+            `<a class="hero-meta-social-btn ${isGh ? "is-github" : ""}" href="${escapeHtml(fallbackSocialUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(btnLabel)}"><span class="hero-linkedin-icon" aria-hidden="true">${metaIcon}</span><span>${escapeHtml(btnLabel)}</span></a>`
+          );
+        }
       }
 
       if (metaParts.length) {
@@ -845,8 +1130,8 @@
         class="copy-inline-btn"
         data-copy-value="${escapeHtml(cleanVal)}"
         data-copy-label="${escapeHtml(labelText)}"
-        aria-label="Salin ${escapeHtml(labelText)}"
-        title="Salin ${escapeHtml(labelText)}"
+        aria-label="Copy ${escapeHtml(labelText)}"
+        title="Copy ${escapeHtml(labelText)}"
       >
         <i data-lucide="copy" class="ui-icon" aria-hidden="true"></i>
       </button>
@@ -963,7 +1248,7 @@
     container.innerHTML = arranged
       .map(({ item, spanFull }) => {
         const isCopyable = item.key === "email" || item.key === "phone";
-        const copyLabel = item.key === "email" ? "Email" : "Nomor telepon";
+        const copyLabel = item.key === "email" ? "Email" : "Phone number";
         const fieldIcon = getBiodataFieldIcon(item.key);
         return `
           <div class="biodata-card ${isCopyable ? "has-copy-action" : ""} ${spanFull ? "full-span" : ""}" data-bio-key="${escapeHtml(item.key)}">
@@ -1162,15 +1447,15 @@
   function renderItemPhotoButtonHtml(rawUrl, altTitle, variantClass = "") {
     const safeUrl = sanitizeUrl(rawUrl);
     if (!safeUrl) return "";
-    const caption = String(altTitle || "Foto Profil").trim();
+    const caption = String(altTitle || "Profile Photo").trim();
     return `
       <button
         type="button"
         class="item-media-btn ${escapeHtml(variantClass)}"
         data-lightbox-src="${escapeHtml(safeUrl)}"
         data-lightbox-title="${escapeHtml(caption)}"
-        aria-label="Perbesar foto ${escapeHtml(caption)}"
-        title="Klik untuk memperbesar foto"
+        aria-label="Enlarge photo ${escapeHtml(caption)}"
+        title="Click to enlarge photo"
       >
         <img src="${escapeHtml(safeUrl)}" alt="${escapeHtml(caption)}" loading="lazy" referrerpolicy="no-referrer" />
         <span class="item-media-zoom" aria-hidden="true">${iconTag("maximize-2", "ui-icon")}</span>
@@ -1179,19 +1464,18 @@
   }
 
   function renderSectionItemsMarkup(sectionKey, items, state) {
-    // Bagian Bio difokuskan pada narasi ringkasan diri (tanpa menduplikasi Headline di Hero maupun kontak di Biodata)
     if (sectionKey === "bio") {
       const bioData = state.profile.bio.data || {};
       const summary = String(bioData.summary || "").trim();
       if (summary) {
         return `<p class="group-lead bio-narrative">${escapeHtml(summary)}</p>`;
       }
-      return `<p class="empty-note">Ringkasan bio belum diisi di Studio.</p>`;
+      return `<p class="empty-note">Bio summary has not been added in Studio yet.</p>`;
     }
 
     if (!items.length) {
       const title = APP().SECTION_META[sectionKey]?.title || sectionKey;
-      return `<p class="empty-note">Belum ada data pada bagian ${escapeHtml(title)}.</p>`;
+      return `<p class="empty-note">No items added under ${escapeHtml(title)} yet.</p>`;
     }
 
     if (sectionKey === "education") {
@@ -1208,7 +1492,7 @@
               <div class="item-meta">
                 ${isFormal && edu.department ? `<span>${escapeHtml(edu.department)}</span>` : ""}
                 ${period ? `<span>${escapeHtml(period)}</span>` : ""}
-                ${isFormal && edu.score ? `<span>Skor/Nilai: ${escapeHtml(edu.score)}</span>` : ""}
+                ${isFormal && edu.score ? `<span>Score/GPA: ${escapeHtml(edu.score)}</span>` : ""}
               </div>
               ${edu.note ? `<p class="item-desc">${escapeHtml(edu.note)}</p>` : ""}
             </article>
@@ -1267,7 +1551,7 @@
         .map((ach) => {
           const credUrl = sanitizeUrl(ach.credentialId);
           const newsUrl = sanitizeUrl(ach.newsUrl);
-          const photoHtml = renderItemPhotoButtonHtml(ach.image, ach.title || "Penghargaan", "list-card-media");
+          const photoHtml = renderItemPhotoButtonHtml(ach.image, ach.title || "Achievement", "list-card-media");
           return `
             <article class="list-card ${photoHtml ? "has-media" : ""}">
               <div class="list-card-content">
@@ -1281,13 +1565,13 @@
                   ${
                     ach.credentialId
                       ? credUrl
-                        ? `<a href="${escapeHtml(credUrl)}" target="_blank" rel="noopener noreferrer" class="text-link">Kredensial / Verifikasi</a>`
+                        ? `<a href="${escapeHtml(credUrl)}" target="_blank" rel="noopener noreferrer" class="text-link">Credential / Verification</a>`
                         : `<span class="badge-muted">ID: ${escapeHtml(ach.credentialId)}</span>`
                       : ""
                   }
                   ${
                     newsUrl
-                      ? `<a href="${escapeHtml(newsUrl)}" target="_blank" rel="noopener noreferrer" class="text-link">Liputan Berita</a>`
+                      ? `<a href="${escapeHtml(newsUrl)}" target="_blank" rel="noopener noreferrer" class="text-link">News Coverage</a>`
                       : ""
                   }
                 </div>
@@ -1302,7 +1586,7 @@
     if (sectionKey === "courseTraining") {
       return `<div class="card-list">${items
         .map((crs) => {
-          const photoHtml = renderItemPhotoButtonHtml(crs.image, crs.title || "Sertifikat Pelatihan", "list-card-media");
+          const photoHtml = renderItemPhotoButtonHtml(crs.image, crs.title || "Training Certificate", "list-card-media");
           return `
             <article class="list-card ${photoHtml ? "has-media" : ""}">
               <div class="list-card-content">
@@ -1448,7 +1732,7 @@
         .map((org, idx) => {
           const photoHtml = renderItemPhotoButtonHtml(
             org.image,
-            org.organizationName || "Dokumentasi Organisasi",
+            org.organizationName || "Organization Photo",
             "timeline-media-thumb"
           );
           return `
@@ -1481,7 +1765,7 @@
           const techs = techList(prj.techStack);
           const photoHtml = renderItemPhotoButtonHtml(
             prj.image,
-            prj.title || "Thumbnail Proyek",
+            prj.title || "Project Thumbnail",
             "project-media-thumb"
           );
           return `
@@ -1500,7 +1784,7 @@
               }
               ${
                 safeUrl
-                  ? `<div class="item-links"><a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="text-link">Lihat Proyek →</a></div>`
+                  ? `<div class="item-links"><a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="text-link">View Project →</a></div>`
                   : ""
               }
             </article>
@@ -1514,7 +1798,7 @@
         .map((intr) => {
           const photoHtml = renderItemPhotoButtonHtml(
             intr.image,
-            intr.name || "Dokumentasi Minat",
+            intr.name || "Interest Photo",
             "interest-media-thumb"
           );
           return `
@@ -1605,7 +1889,7 @@
             type="button"
             class="btn-load-more-modal"
             data-open-pagination-modal="${escapeHtml(sectionKey)}"
-            title="Lihat semua ${allItems.length} item (${Math.ceil(allItems.length / itemsPerPage)} halaman)"
+            title="View all ${allItems.length} items (${Math.ceil(allItems.length / itemsPerPage)} pages)"
           >
             <span>Load More</span>
             <span class="load-more-count-pill">+${remainingCount} &bull; ${allItems.length}</span>
@@ -1643,11 +1927,48 @@
     if (!container) return;
 
     const visibleSections = PROFILE_SECTION_ORDER.filter((key) => isSectionVisibleOnProfile(key, state));
-    const navLabel = `Profil (${visibleSections.length})`;
+    const navLabel = `Profile (${visibleSections.length})`;
     const desktopNavLink = document.getElementById("nav-profile-sections-link");
     const mobileNavLink = document.getElementById("mobile-nav-profile-link");
     if (desktopNavLink) desktopNavLink.textContent = navLabel;
     if (mobileNavLink) mobileNavLink.textContent = navLabel;
+
+    const hasVisibleBio = APP().getFilteredBiodata("profileResume", state).some(
+      (item) => item.value !== "" && !PROFILE_BIODATA_EXCLUDED_KEYS.has(item.key)
+    );
+
+    if (!visibleSections.length && !hasVisibleBio) {
+      container.innerHTML = `
+        <section class="profile-empty-state" aria-label="Empty Profile">
+          <h2>No Profile Sections Visible Yet</h2>
+          <p>Add details in Studio or import a saved profile <code>.txt</code> file to display your profile sections here.</p>
+          <div class="profile-empty-actions">
+            <a href="studio.html" class="btn-primary btn-sm-action">Open Studio</a>
+            <label class="btn-secondary-action btn-sm-action notice-file-btn">
+              <span>Import .txt</span>
+              <input type="file" id="empty-state-import-txt-input" accept=".txt,application/json" aria-label="Import profile .txt file" />
+            </label>
+          </div>
+        </section>
+      `;
+      const emptyInput = document.getElementById("empty-state-import-txt-input");
+      if (emptyInput) {
+        emptyInput.addEventListener("change", async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file || !APP()) return;
+          try {
+            const res = await APP().importTxt(file);
+            showToast(`Loaded profile from ${res.fileName}.`);
+          } catch (err) {
+            showToast(err.message || "Failed to import .txt file.", true);
+          } finally {
+            emptyInput.value = "";
+          }
+        });
+      }
+      refreshIcons(container);
+      return;
+    }
 
     container.innerHTML = visibleSections.map((key) => renderSingleSectionHtml(key, state, options)).join("");
     refreshIcons(container);
@@ -1765,14 +2086,14 @@
       const fromNum = filteredItems.length ? startIdx + 1 : 0;
       const toNum = Math.min(startIdx + perPage, filteredItems.length);
       const filterSuffix = profileUiState.modalSearchQuery.trim()
-        ? ` (hasil filter dari ${allItems.length} total)`
+        ? ` (filtered from ${allItems.length} total)`
         : "";
-      subEl.textContent = `Menampilkan ${fromNum}–${toNum} dari ${filteredItems.length} data${filterSuffix} • ${perPage}/halaman`;
+      subEl.textContent = `Showing ${fromNum}–${toNum} of ${filteredItems.length} items${filterSuffix} • ${perPage}/page`;
     }
 
     if (bodyEl) {
       if (filteredItems.length === 0 && profileUiState.modalSearchQuery.trim()) {
-        bodyEl.innerHTML = `<p class="empty-note">Tidak ada item yang cocok dengan pencarian "<strong>${escapeHtml(profileUiState.modalSearchQuery.trim())}</strong>".</p>`;
+        bodyEl.innerHTML = `<p class="empty-note">No items matched your search for "<strong>${escapeHtml(profileUiState.modalSearchQuery.trim())}</strong>".</p>`;
       } else {
         bodyEl.innerHTML = renderSectionItemsMarkup(sectionKey, pageItems, state);
       }
@@ -1870,7 +2191,7 @@
       const labelText =
         activeEntry?.label ||
         matchingLink?.getAttribute("data-toc-label") ||
-        "Menu";
+        "Sections";
       mobileLabelEl.textContent = labelText;
     }
   }
@@ -2090,8 +2411,8 @@
 
       profileUiState.lightboxTriggerEl = triggerEl || document.activeElement;
       imgEl.src = src;
-      imgEl.alt = caption || "Pratinjau Foto";
-      if (capEl) capEl.textContent = caption || "Pratinjau Foto";
+      imgEl.alt = caption || "Photo Preview";
+      if (capEl) capEl.textContent = caption || "Photo Preview";
       lightbox.hidden = false;
       document.body.style.overflow = "hidden";
       if (closeBtn) closeBtn.focus();
@@ -2159,14 +2480,14 @@
         e.preventDefault();
         e.stopPropagation();
         const val = copyBtn.getAttribute("data-copy-value") || "";
-        const label = copyBtn.getAttribute("data-copy-label") || "Teks";
+        const label = copyBtn.getAttribute("data-copy-label") || "Text";
         const ok = await copyTextToClipboard(val);
         if (ok) {
           copyBtn.classList.add("is-copied");
           setTimeout(() => copyBtn.classList.remove("is-copied"), 1400);
-          showToast(`${label} disalin ke clipboard.`);
+          showToast(`${label} copied to clipboard.`);
         } else {
-          showToast("Gagal menyalin teks.", true);
+          showToast("Failed to copy text.", true);
         }
       });
     }
@@ -2220,6 +2541,7 @@
           const modeVal = modeSegBtn.getAttribute("data-print-break-mode") === "custom" ? "custom" : "auto";
           if (profileUiState.printBreakMode !== modeVal) {
             profileUiState.printBreakMode = modeVal;
+            savePrintPrefs();
             if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
           } else {
             renderCustomPrintPanel(APP()?.getState());
@@ -2228,6 +2550,10 @@
         }
         if (e.target.closest("#btn-print-modal-execute")) {
           triggerPrintDialog();
+          return;
+        }
+        if (e.target.closest("#btn-print-modal-download-pdf")) {
+          downloadProfilePdfDirect();
           return;
         }
         const breakBtn = e.target.closest(".a4-section-break-btn[data-break-section], .print-custom-break-pill[data-custom-break]");
@@ -2240,6 +2566,7 @@
             } else {
               delete profileUiState.printManualBreaks[secKey];
             }
+            savePrintPrefs();
             const scrollEl = document.getElementById("profile-print-preview-scroll");
             const prevScrollTop = scrollEl ? scrollEl.scrollTop : 0;
             updateProfilePrintPreviewAndSubtitle(APP().getState());
@@ -2261,6 +2588,7 @@
         if (e.target.closest("#btn-print-custom-select-all") && APP()) {
           profileUiState.printExcludedSections = {};
           profileUiState.printExcludedItems = {};
+          savePrintPrefs();
           updateProfilePrintPreviewAndSubtitle(APP().getState());
           return;
         }
@@ -2271,6 +2599,7 @@
             excluded[sec.key] = true;
           });
           profileUiState.printExcludedSections = excluded;
+          savePrintPrefs();
           updateProfilePrintPreviewAndSubtitle(APP().getState());
           return;
         }
@@ -2290,6 +2619,7 @@
               } else {
                 profileUiState.printExcludedSections[secKey] = true;
               }
+              savePrintPrefs();
               updateProfilePrintPreviewAndSubtitle(APP().getState());
             }
             return;
@@ -2308,7 +2638,6 @@
               } else {
                 const catalogSec = getCustomPrintCatalog(APP().getState()).find((s) => s.key === secKey);
                 if (profileUiState.printExcludedSections[secKey] && catalogSec) {
-                  // Was excluded at section level; keep all other items excluded except none, now exclude all except unchecked? Actually unchecked means user turned off item
                   catalogSec.items.forEach((it) => {
                     if (it.id !== itemId) {
                       profileUiState.printExcludedItems[secKey][it.id] = true;
@@ -2325,6 +2654,7 @@
                   }
                 }
               }
+              savePrintPrefs();
               updateProfilePrintPreviewAndSubtitle(APP().getState());
             }
           }
@@ -2334,7 +2664,8 @@
       const optFont = document.getElementById("print-opt-font");
       if (optFont) {
         optFont.addEventListener("change", () => {
-          profileUiState.printFontFamily = PRINT_FONT_FAMILIES[optFont.value] ? optFont.value : "arial";
+          profileUiState.printFontFamily = resolveValidPrintFontId(optFont.value);
+          savePrintPrefs();
           if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
         });
       }
@@ -2347,6 +2678,7 @@
           const val = parseRaw(el.value);
           if (Number.isFinite(val) && val >= min && val <= max) {
             onApply(val);
+            savePrintPrefs();
             if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
           }
         });
@@ -2356,6 +2688,7 @@
           val = Math.min(max, Math.max(min, val));
           el.value = String(val);
           onApply(val);
+          savePrintPrefs();
           if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
         };
         el.addEventListener("change", commitValue);
@@ -2416,6 +2749,7 @@
       if (optImages) {
         optImages.addEventListener("change", () => {
           profileUiState.printIncludeImages = Boolean(optImages.checked);
+          savePrintPrefs();
           if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
         });
       }
@@ -2424,6 +2758,7 @@
       if (optUrls) {
         optUrls.addEventListener("change", () => {
           profileUiState.printIncludeUrls = Boolean(optUrls.checked);
+          savePrintPrefs();
           if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
         });
       }
@@ -2432,7 +2767,18 @@
       if (resetBreaksBtn) {
         resetBreaksBtn.addEventListener("click", () => {
           profileUiState.printManualBreaks = {};
+          savePrintPrefs();
           if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
+        });
+      }
+
+      const resetAllBtn = document.getElementById("btn-print-reset-all");
+      if (resetAllBtn) {
+        resetAllBtn.addEventListener("click", () => {
+          resetPrintPrefs();
+          syncPrintControlsFromState();
+          if (APP()) updateProfilePrintPreviewAndSubtitle(APP().getState());
+          showToast("Print settings reset to defaults.");
         });
       }
 
@@ -2486,20 +2832,156 @@
   const A4_PAGE_HEIGHT_PX = 1123;
   const A4_MM_TO_PX = 3.7795275591;
 
-  const PRINT_FONT_FAMILIES = {
-    arial: "Arial, Helvetica, sans-serif",
-    calibri: "Calibri, 'Carlito', 'Segoe UI', Arial, sans-serif",
-    times: "'Times New Roman', Times, serif"
-  };
+  function getAvailablePrintFonts() {
+    if (Array.isArray(global.LOCAL_PRINT_FONTS) && global.LOCAL_PRINT_FONTS.length) {
+      return global.LOCAL_PRINT_FONTS;
+    }
+    return DEFAULT_PRINT_FONTS;
+  }
 
-  const PRINT_FONT_LABELS = {
-    arial: "Arial",
-    calibri: "Calibri",
-    times: "Times New Roman"
-  };
+  function resolveValidPrintFontId(candidateId) {
+    const fonts = getAvailablePrintFonts();
+    const matched = fonts.find((f) => f && f.id === candidateId);
+    if (matched) return matched.id;
+    return fonts[0]?.id || "plus-jakarta-sans";
+  }
 
   function getPrintFontStack(fontKey) {
-    return PRINT_FONT_FAMILIES[fontKey] || PRINT_FONT_FAMILIES.arial;
+    const fonts = getAvailablePrintFonts();
+    const found = fonts.find((f) => f && f.id === fontKey);
+    return found ? found.family : fonts[0]?.family || DEFAULT_PRINT_FONTS[0].family;
+  }
+
+  function getPrintFontLabel(fontKey) {
+    const fonts = getAvailablePrintFonts();
+    const found = fonts.find((f) => f && f.id === fontKey);
+    return found ? found.label : fonts[0]?.label || "Plus Jakarta Sans";
+  }
+
+  function populatePrintFontSelect() {
+    const optFont = document.getElementById("print-opt-font");
+    if (!optFont) return;
+    const fonts = getAvailablePrintFonts();
+    const currentId = resolveValidPrintFontId(profileUiState.printFontFamily);
+    optFont.innerHTML = fonts
+      .map((f) => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.label)}</option>`)
+      .join("");
+    optFont.value = currentId;
+  }
+
+  function loadPrintPrefs() {
+    if (profileUiState.printPrefsLoaded) return;
+    profileUiState.printPrefsLoaded = true;
+    try {
+      const raw = global.localStorage ? global.localStorage.getItem(PRINT_PREFS_STORAGE_KEY) : null;
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return;
+
+      if (typeof parsed.printIncludeImages === "boolean") {
+        profileUiState.printIncludeImages = parsed.printIncludeImages;
+      }
+      if (typeof parsed.printIncludeUrls === "boolean") {
+        profileUiState.printIncludeUrls = parsed.printIncludeUrls;
+      }
+      if (typeof parsed.printFontFamily === "string") {
+        profileUiState.printFontFamily = resolveValidPrintFontId(parsed.printFontFamily);
+      }
+      if (Number.isFinite(Number(parsed.printMarginMm))) {
+        profileUiState.printMarginMm = Math.min(35, Math.max(4, Math.round(Number(parsed.printMarginMm))));
+      }
+      if (parsed.printFontSizes && typeof parsed.printFontSizes === "object") {
+        const fs = parsed.printFontSizes;
+        if (Number.isFinite(Number(fs.heading))) {
+          profileUiState.printFontSizes.heading = Math.min(36, Math.max(10, Number(fs.heading)));
+        }
+        if (Number.isFinite(Number(fs.subHeading))) {
+          profileUiState.printFontSizes.subHeading = Math.min(24, Math.max(8, Number(fs.subHeading)));
+        }
+        if (Number.isFinite(Number(fs.body))) {
+          profileUiState.printFontSizes.body = Math.min(18, Math.max(7, Number(fs.body)));
+        }
+        if (Number.isFinite(Number(fs.subBody))) {
+          profileUiState.printFontSizes.subBody = Math.min(15, Math.max(6, Number(fs.subBody)));
+        }
+      }
+      if (parsed.printBreakMode === "custom" || parsed.printBreakMode === "auto") {
+        profileUiState.printBreakMode = parsed.printBreakMode;
+      }
+      if (parsed.printManualBreaks && typeof parsed.printManualBreaks === "object" && !Array.isArray(parsed.printManualBreaks)) {
+        profileUiState.printManualBreaks = { ...parsed.printManualBreaks };
+      }
+      if (parsed.printExcludedSections && typeof parsed.printExcludedSections === "object" && !Array.isArray(parsed.printExcludedSections)) {
+        profileUiState.printExcludedSections = { ...parsed.printExcludedSections };
+      }
+      if (parsed.printExcludedItems && typeof parsed.printExcludedItems === "object" && !Array.isArray(parsed.printExcludedItems)) {
+        profileUiState.printExcludedItems = { ...parsed.printExcludedItems };
+      }
+    } catch (_) {
+      // Ignore corrupted localStorage print preferences
+    }
+  }
+
+  function savePrintPrefs() {
+    try {
+      if (!global.localStorage) return;
+      const payload = {
+        printIncludeImages: Boolean(profileUiState.printIncludeImages),
+        printIncludeUrls: Boolean(profileUiState.printIncludeUrls),
+        printFontFamily: resolveValidPrintFontId(profileUiState.printFontFamily),
+        printFontSizes: { ...profileUiState.printFontSizes },
+        printMarginMm: profileUiState.printMarginMm,
+        printBreakMode: profileUiState.printBreakMode,
+        printManualBreaks: { ...(profileUiState.printManualBreaks || {}) },
+        printExcludedSections: { ...(profileUiState.printExcludedSections || {}) },
+        printExcludedItems: { ...(profileUiState.printExcludedItems || {}) }
+      };
+      global.localStorage.setItem(PRINT_PREFS_STORAGE_KEY, JSON.stringify(payload));
+    } catch (_) {
+      // Ignore storage quota errors
+    }
+  }
+
+  function resetPrintPrefs() {
+    profileUiState.printIncludeImages = DEFAULT_PRINT_PREFS.printIncludeImages;
+    profileUiState.printIncludeUrls = DEFAULT_PRINT_PREFS.printIncludeUrls;
+    profileUiState.printFontFamily = resolveValidPrintFontId(DEFAULT_PRINT_PREFS.printFontFamily);
+    profileUiState.printFontSizes = { ...DEFAULT_PRINT_PREFS.printFontSizes };
+    profileUiState.printMarginMm = DEFAULT_PRINT_PREFS.printMarginMm;
+    profileUiState.printBreakMode = DEFAULT_PRINT_PREFS.printBreakMode;
+    profileUiState.printManualBreaks = {};
+    profileUiState.printExcludedSections = {};
+    profileUiState.printExcludedItems = {};
+    profileUiState.printExpandedCustomSections = {};
+    try {
+      if (global.localStorage) {
+        global.localStorage.removeItem(PRINT_PREFS_STORAGE_KEY);
+      }
+    } catch (_) {
+      // Ignore
+    }
+  }
+
+  function syncPrintControlsFromState() {
+    populatePrintFontSelect();
+    const optFont = document.getElementById("print-opt-font");
+    const optMargin = document.getElementById("print-opt-margin");
+    const optFsHeading = document.getElementById("print-opt-fs-heading");
+    const optFsSubHeading = document.getElementById("print-opt-fs-subheading");
+    const optFsBody = document.getElementById("print-opt-fs-body");
+    const optFsSubBody = document.getElementById("print-opt-fs-subbody");
+    const optImages = document.getElementById("print-opt-images");
+    const optUrls = document.getElementById("print-opt-urls");
+
+    profileUiState.printFontFamily = resolveValidPrintFontId(profileUiState.printFontFamily);
+    if (optFont) optFont.value = profileUiState.printFontFamily;
+    if (optMargin) optMargin.value = String(profileUiState.printMarginMm);
+    if (optFsHeading) optFsHeading.value = String(profileUiState.printFontSizes.heading);
+    if (optFsSubHeading) optFsSubHeading.value = String(profileUiState.printFontSizes.subHeading);
+    if (optFsBody) optFsBody.value = String(profileUiState.printFontSizes.body);
+    if (optFsSubBody) optFsSubBody.value = String(profileUiState.printFontSizes.subBody);
+    if (optImages) optImages.checked = Boolean(profileUiState.printIncludeImages);
+    if (optUrls) optUrls.checked = Boolean(profileUiState.printIncludeUrls);
   }
 
   function applyPrintTypographyVars(el) {
@@ -2522,75 +3004,75 @@
     if (!item || typeof item !== "object") return { title: "Item", meta: "" };
     if (sectionKey === "education") {
       return {
-        title: item.schoolOrCampus || "Pendidikan",
+        title: item.schoolOrCampus || "Education",
         meta: [item.department, [item.entryYear, item.graduationYear].filter(Boolean).join(" - ")].filter(Boolean).join(" • ")
       };
     }
     if (sectionKey === "experience") {
       const endLabel = item.isCurrent ? "Present" : item.endDate || "";
       return {
-        title: item.role || "Pengalaman Kerja",
+        title: item.role || "Work Experience",
         meta: [item.company, [item.startDate, endLabel].filter(Boolean).join(" - ")].filter(Boolean).join(" • ")
       };
     }
     if (sectionKey === "skill") {
       const pct = parseOptionalPercent(item.percentage);
       return {
-        title: item.name || "Keahlian",
+        title: item.name || "Skill",
         meta: [item.category, item.level, pct !== null ? `${pct}/100` : ""].filter(Boolean).join(" • ")
       };
     }
     if (sectionKey === "achievement") {
       return {
-        title: item.title || "Penghargaan",
+        title: item.title || "Achievement",
         meta: [item.issuer, item.year].filter(Boolean).join(" • ")
       };
     }
     if (sectionKey === "courseTraining") {
       return {
-        title: item.title || "Pelatihan",
+        title: item.title || "Course / Training",
         meta: [item.organizer, item.year].filter(Boolean).join(" • ")
       };
     }
     if (sectionKey === "scientificPublication") {
       return {
-        title: item.title || "Publikasi Ilmiah",
+        title: item.title || "Scientific Publication",
         meta: [item.journalOrConference, item.year].filter(Boolean).join(" • ")
       };
     }
     if (sectionKey === "book") {
       return {
-        title: item.title || "Buku",
+        title: item.title || "Book",
         meta: [item.publisher, item.year].filter(Boolean).join(" • ")
       };
     }
     if (sectionKey === "language") {
       return {
-        title: item.language || "Bahasa",
+        title: item.language || "Language",
         meta: [item.proficiency, item.testName].filter(Boolean).join(" • ")
       };
     }
     if (sectionKey === "organization") {
       return {
-        title: item.organizationName || "Organisasi",
+        title: item.organizationName || "Organization",
         meta: [item.role, item.period].filter(Boolean).join(" • ")
       };
     }
     if (sectionKey === "project") {
       return {
-        title: item.title || "Proyek",
+        title: item.title || "Project",
         meta: [item.role, item.year].filter(Boolean).join(" • ")
       };
     }
     if (sectionKey === "interest") {
       return {
-        title: item.name || "Minat",
+        title: item.name || "Interest",
         meta: item.note || ""
       };
     }
     if (sectionKey === "socialMedia") {
       return {
-        title: item.platform || "Media Sosial",
+        title: item.platform || "Social Media",
         meta: item.username || item.url || ""
       };
     }
@@ -2731,7 +3213,7 @@
                 <span class="print-custom-count-pill">${includedItems.length}/${sec.items.length}</span>
                 ${
                   idx > 0
-                    ? `<button type="button" class="print-custom-break-pill ${isBreakActive ? "is-active" : ""}" data-custom-break="${escapeHtml(sec.key)}" title="Mulai bagian ini di halaman A4 baru">Hal. Baru</button>`
+                    ? `<button type="button" class="print-custom-break-pill ${isBreakActive ? "is-active" : ""}" data-custom-break="${escapeHtml(sec.key)}" title="Start this section on a new A4 page">New Page</button>`
                     : ""
                 }
                 <button
@@ -2739,7 +3221,7 @@
                   class="print-custom-expand-btn"
                   data-custom-expand="${escapeHtml(sec.key)}"
                   aria-expanded="${isExpanded ? "true" : "false"}"
-                  title="Tampilkan atau sembunyikan daftar item"
+                  title="Show or hide item list"
                 >
                   ${iconTag("chevron-down", "ui-icon")}
                 </button>
@@ -2780,7 +3262,7 @@
     });
 
     if (summaryEl) {
-      summaryEl.textContent = `${activeSecCount}/${catalog.length} bagian • ${activeItemCount}/${totalItemCount} item dicetak`;
+      summaryEl.textContent = `${activeSecCount}/${catalog.length} sections • ${activeItemCount}/${totalItemCount} items selected`;
     }
 
     refreshIcons(listEl);
@@ -2801,7 +3283,7 @@
       <div class="profile-frame print-profile-frame">
         ${
           safeAvatarUrl
-            ? `<img class="avatar-img" src="${escapeHtml(safeAvatarUrl)}" alt="Foto ${escapeHtml(displayName)}" referrerpolicy="no-referrer" onerror="this.hidden=true;if(this.nextElementSibling)this.nextElementSibling.hidden=false;" /><div class="avatar-placeholder" hidden>${escapeHtml(initialsText)}</div>`
+            ? `<img class="avatar-img" src="${escapeHtml(safeAvatarUrl)}" alt="Photo of ${escapeHtml(displayName)}" referrerpolicy="no-referrer" onerror="this.hidden=true;if(this.nextElementSibling)this.nextElementSibling.hidden=false;" /><div class="avatar-placeholder" hidden>${escapeHtml(initialsText)}</div>`
             : `<div class="avatar-placeholder">${escapeHtml(initialsText)}</div>`
         }
       </div>
@@ -2916,17 +3398,17 @@
           data-break-section="${escapeHtml(block.key)}"
           title="${
             block.currentlyBreaking
-              ? "Klik untuk membatalkan pemisahan halaman sebelum bagian ini"
-              : "Klik untuk memindahkan bagian ini ke halaman A4 baru"
+              ? "Click to cancel page break before this section"
+              : "Click to start this section on a new A4 page"
           }"
         >
           ${iconTag(block.currentlyBreaking ? "scissors" : "corner-down-right", "ui-icon")}
-          <span>${block.currentlyBreaking ? "Halaman Baru ✓" : "Mulai Hal. Baru"}</span>
+          <span>${block.currentlyBreaking ? "New Page ✓" : "Start New Page"}</span>
         </button>
       `
       : "";
 
-    const contBadge = block.isContinuation ? `<span class="a4-cont-pill">Lanjutan</span>` : "";
+    const contBadge = block.isContinuation ? `<span class="a4-cont-pill">Continued</span>` : "";
 
     return `
       <section
@@ -2949,6 +3431,87 @@
         </div>
       </section>
     `;
+  }
+
+  function splitOversizedPrintRow(childEl, containerEl, maxRowHeightPx) {
+    const initialHeight = Math.ceil(childEl.getBoundingClientRect().height);
+    if (initialHeight <= maxRowHeightPx) {
+      return [{ height: initialHeight, html: childEl.outerHTML, isOversized: false }];
+    }
+
+    const descEl = childEl.querySelector(".item-desc");
+    const fullText = descEl ? String(descEl.textContent || "").trim() : "";
+    if (!descEl || fullText.length < 40) {
+      const flagged = childEl.cloneNode(true);
+      flagged.classList.add("is-oversized-print-row");
+      return [{ height: initialHeight, html: flagged.outerHTML, isOversized: true }];
+    }
+
+    const words = fullText.split(/\s+/).filter(Boolean);
+    if (words.length < 6) {
+      const flagged = childEl.cloneNode(true);
+      flagged.classList.add("is-oversized-print-row");
+      return [{ height: initialHeight, html: flagged.outerHTML, isOversized: true }];
+    }
+
+    const measureClone = childEl.cloneNode(true);
+    containerEl.appendChild(measureClone);
+
+    const results = [];
+    let wordStart = 0;
+    let partIndex = 0;
+
+    while (wordStart < words.length) {
+      if (partIndex > 0) {
+        measureClone.querySelectorAll(".item-media-btn, .item-links").forEach((el) => el.remove());
+        const heading = measureClone.querySelector("h3");
+        if (heading && !heading.querySelector(".a4-cont-pill")) {
+          const badge = document.createElement("span");
+          badge.className = "a4-cont-pill";
+          badge.style.marginLeft = "6px";
+          badge.textContent = "(cont.)";
+          heading.appendChild(badge);
+        }
+      }
+
+      const cloneDesc = measureClone.querySelector(".item-desc");
+      if (!cloneDesc) break;
+
+      let lo = 1;
+      let hi = words.length - wordStart;
+      let bestFit = 1;
+
+      while (lo <= hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        cloneDesc.textContent = words.slice(wordStart, wordStart + mid).join(" ");
+        const h = Math.ceil(measureClone.getBoundingClientRect().height);
+        if (h <= maxRowHeightPx) {
+          bestFit = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+
+      cloneDesc.textContent = words.slice(wordStart, wordStart + bestFit).join(" ");
+      const finalH = Math.ceil(measureClone.getBoundingClientRect().height);
+      const isOver = finalH > maxRowHeightPx;
+      measureClone.classList.toggle("is-oversized-print-row", isOver);
+
+      results.push({
+        height: finalH,
+        html: measureClone.outerHTML,
+        isOversized: isOver
+      });
+
+      wordStart += bestFit;
+      partIndex += 1;
+
+      if (partIndex > 25) break;
+    }
+
+    measureClone.remove();
+    return results.length ? results : [{ height: initialHeight, html: childEl.outerHTML, isOversized: true }];
   }
 
   function paginateProfileToA4(state) {
@@ -3019,6 +3582,7 @@
         titleTotal = titleEl.getBoundingClientRect().height + (parseFloat(tStyle.marginBottom) || 0);
       }
       const chromeHeight = Math.ceil(secTop + titleTotal + secBottom + 2);
+      const maxRowHeightPx = Math.max(200, printableHeightPx - chromeHeight);
 
       const cStyle = getComputedStyle(containerEl);
       const rowGap = parseFloat(cStyle.rowGap || cStyle.gap) || 0;
@@ -3030,44 +3594,51 @@
         children.forEach((child) => {
           if (child.classList.contains("full-span")) {
             if (pendingLeft) {
+              const hLeft = Math.ceil(pendingLeft.getBoundingClientRect().height);
               rows.push({
-                height: Math.ceil(pendingLeft.getBoundingClientRect().height),
-                html: pendingLeft.outerHTML
+                height: hLeft,
+                html: pendingLeft.outerHTML,
+                isOversized: hLeft > maxRowHeightPx
               });
               pendingLeft = null;
             }
+            const hSpan = Math.ceil(child.getBoundingClientRect().height);
             rows.push({
-              height: Math.ceil(child.getBoundingClientRect().height),
-              html: child.outerHTML
+              height: hSpan,
+              html: child.outerHTML,
+              isOversized: hSpan > maxRowHeightPx
             });
             return;
           }
           if (!pendingLeft) {
             pendingLeft = child;
           } else {
-            const h = Math.max(
-              pendingLeft.getBoundingClientRect().height,
-              child.getBoundingClientRect().height
+            const h = Math.ceil(
+              Math.max(
+                pendingLeft.getBoundingClientRect().height,
+                child.getBoundingClientRect().height
+              )
             );
             rows.push({
-              height: Math.ceil(h),
-              html: pendingLeft.outerHTML + child.outerHTML
+              height: h,
+              html: pendingLeft.outerHTML + child.outerHTML,
+              isOversized: h > maxRowHeightPx
             });
             pendingLeft = null;
           }
         });
         if (pendingLeft) {
+          const hLeft = Math.ceil(pendingLeft.getBoundingClientRect().height);
           rows.push({
-            height: Math.ceil(pendingLeft.getBoundingClientRect().height),
-            html: pendingLeft.outerHTML
+            height: hLeft,
+            html: pendingLeft.outerHTML,
+            isOversized: hLeft > maxRowHeightPx
           });
         }
       } else {
         children.forEach((child) => {
-          rows.push({
-            height: Math.ceil(child.getBoundingClientRect().height),
-            html: child.outerHTML
-          });
+          const splitParts = splitOversizedPrintRow(child, containerEl, maxRowHeightPx);
+          splitParts.forEach((part) => rows.push(part));
         });
       }
 
@@ -3088,7 +3659,7 @@
 
     const pages = [];
     const startNewPage = () => {
-      const p = { pageNum: pages.length + 1, blocks: [], usedHeight: 0 };
+      const p = { pageNum: pages.length + 1, blocks: [], usedHeight: 0, hasOversized: false };
       pages.push(p);
       return p;
     };
@@ -3100,7 +3671,7 @@
     if (!measuredSections.length) {
       currentPage.blocks.push({
         kind: "empty",
-        html: '<p class="empty-note">Belum ada bagian atau item yang dipilih untuk dicetak. Centang bagian/item pada daftar Custom atau gunakan mode Otomatis.</p>'
+        html: '<p class="empty-note">No sections or items selected for printing. Select items in Custom mode or switch to Auto mode.</p>'
       });
     }
 
@@ -3129,6 +3700,7 @@
           const addedH = row.height + (chunkRows.length > 0 ? sec.rowGap : 0);
           if (chunkRows.length === 0 || currentPage.usedHeight + chunkHeight + addedH <= printableHeightPx) {
             chunkRows.push(row);
+            if (row.isOversized) currentPage.hasOversized = true;
             chunkHeight += addedH;
             rowCursor += 1;
           } else {
@@ -3184,14 +3756,16 @@
     previewEl.querySelectorAll(".a4-page-viewport").forEach((vp) => {
       const sheet = vp.querySelector(".a4-page-sheet");
       if (!sheet) return;
+      const isOversizedSheet = sheet.classList.contains("has-oversized-block");
       if (viewScale < 0.995) {
+        const sheetH = isOversizedSheet ? Math.max(A4_PAGE_HEIGHT_PX, sheet.scrollHeight || A4_PAGE_HEIGHT_PX) : A4_PAGE_HEIGHT_PX;
         vp.style.width = `${scaledW}px`;
-        vp.style.height = `${scaledH}px`;
+        vp.style.height = `${Math.round(sheetH * viewScale)}px`;
         sheet.style.transform = `scale(${viewScale})`;
         sheet.style.transformOrigin = "top left";
       } else {
         vp.style.width = "";
-        vp.style.height = "";
+        vp.style.height = isOversizedSheet ? "auto" : "";
         sheet.style.transform = "";
         sheet.style.transformOrigin = "";
       }
@@ -3230,7 +3804,7 @@
 
     const paginated = paginateProfileToA4(state);
     const totalPages = paginated.pages.length;
-    const fontLabel = PRINT_FONT_LABELS[profileUiState.printFontFamily] || "Arial";
+    const fontLabel = getPrintFontLabel(profileUiState.printFontFamily);
     const inlineVars = getPrintInlineStyleVars(paginated.marginMm);
     const flagClasses = [
       "print-sheet-surface",
@@ -3250,16 +3824,17 @@
                 : renderPrintSectionBlockHtml(blk, { forPreview: true })
             )
             .join("");
+          const oversizedClass = page.hasOversized ? "has-oversized-block" : "";
           return `
             <div class="a4-page-wrapper">
               <div class="a4-page-badge-row">
-                <span class="a4-page-label">Halaman ${page.pageNum} dari ${totalPages}</span>
+                <span class="a4-page-label">Page ${page.pageNum} of ${totalPages}</span>
                 <span class="a4-page-meta">A4 • ${escapeHtml(fontLabel)} • Body ${profileUiState.printFontSizes.body}pt • Margin ${paginated.marginMm} mm</span>
               </div>
-              <div class="a4-page-viewport">
-                <div class="a4-page-sheet ${flagClasses}" style="${escapeHtml(inlineVars)}">
+              <div class="a4-page-viewport ${oversizedClass}">
+                <div class="a4-page-sheet ${flagClasses} ${oversizedClass}" style="${escapeHtml(inlineVars)}">
                   <div class="a4-sheet-inner">${blocksHtml}</div>
-                  <div class="a4-page-footer-num">Halaman ${page.pageNum} / ${totalPages}</div>
+                  <div class="a4-page-footer-num">Page ${page.pageNum} / ${totalPages}</div>
                 </div>
               </div>
             </div>
@@ -3279,7 +3854,7 @@
                 : renderPrintSectionBlockHtml(blk, { forPreview: false })
             )
             .join("");
-          return `<div class="a4-print-page">${blocksHtml}</div>`;
+          return `<div class="a4-print-page" style="--a4-margin-mm: ${paginated.marginMm}mm;">${blocksHtml}</div>`;
         })
         .join("");
       refreshIcons(printOnlyEl);
@@ -3299,18 +3874,19 @@
     const result = renderProfilePrintTargets(state);
     const subtitleEl = document.getElementById("profile-print-modal-subtitle");
     if (subtitleEl) {
-      const fontLabel = PRINT_FONT_LABELS[profileUiState.printFontFamily] || "Arial";
-      subtitleEl.textContent = `${result.pages.length} halaman A4 • ${result.sectionCount} bagian • ${result.totalItems} item • ${fontLabel}`;
+      const fontLabel = getPrintFontLabel(profileUiState.printFontFamily);
+      subtitleEl.textContent = `${result.pages.length} A4 page(s) • ${result.sectionCount} section(s) • ${result.totalItems} item(s) • ${fontLabel}`;
     }
     const mobileTabLabel = document.getElementById("print-mobile-tab-preview-label");
     if (mobileTabLabel) {
-      mobileTabLabel.textContent = `Pratinjau A4 (${result.pages.length})`;
+      mobileTabLabel.textContent = `A4 Preview (${result.pages.length})`;
     }
     return result;
   }
 
   function openProfilePrintPreviewModal(triggerEl = null) {
     if (!APP()) return;
+    loadPrintPrefs();
     const printModal = document.getElementById("profile-print-modal");
     if (!printModal) {
       triggerPrintDialog();
@@ -3318,42 +3894,7 @@
     }
 
     profileUiState.printTriggerEl = triggerEl || document.activeElement;
-
-    const optFont = document.getElementById("print-opt-font");
-    const optMargin = document.getElementById("print-opt-margin");
-    const optFsHeading = document.getElementById("print-opt-fs-heading");
-    const optFsSubHeading = document.getElementById("print-opt-fs-subheading");
-    const optFsBody = document.getElementById("print-opt-fs-body");
-    const optFsSubBody = document.getElementById("print-opt-fs-subbody");
-    const optImages = document.getElementById("print-opt-images");
-    const optUrls = document.getElementById("print-opt-urls");
-
-    if (optFont && PRINT_FONT_FAMILIES[optFont.value]) {
-      profileUiState.printFontFamily = optFont.value;
-    }
-    if (optMargin) {
-      const parsed = Number.parseInt(optMargin.value, 10);
-      profileUiState.printMarginMm = Number.isFinite(parsed) ? Math.min(35, Math.max(4, parsed)) : 12;
-      optMargin.value = String(profileUiState.printMarginMm);
-    }
-    if (optFsHeading) {
-      const v = Number.parseFloat(optFsHeading.value);
-      if (Number.isFinite(v)) profileUiState.printFontSizes.heading = Math.min(36, Math.max(10, v));
-    }
-    if (optFsSubHeading) {
-      const v = Number.parseFloat(optFsSubHeading.value);
-      if (Number.isFinite(v)) profileUiState.printFontSizes.subHeading = Math.min(24, Math.max(8, v));
-    }
-    if (optFsBody) {
-      const v = Number.parseFloat(optFsBody.value);
-      if (Number.isFinite(v)) profileUiState.printFontSizes.body = Math.min(18, Math.max(7, v));
-    }
-    if (optFsSubBody) {
-      const v = Number.parseFloat(optFsSubBody.value);
-      if (Number.isFinite(v)) profileUiState.printFontSizes.subBody = Math.min(15, Math.max(6, v));
-    }
-    if (optImages) profileUiState.printIncludeImages = Boolean(optImages.checked);
-    if (optUrls) profileUiState.printIncludeUrls = Boolean(optUrls.checked);
+    syncPrintControlsFromState();
 
     printModal.hidden = false;
     document.body.style.overflow = "hidden";
@@ -3361,6 +3902,7 @@
     refreshIcons(printModal);
 
     updateProfilePrintPreviewAndSubtitle(APP().getState());
+    ensurePdfExportLibs().catch(() => {});
 
     const scrollEl = document.getElementById("profile-print-preview-scroll");
     if (scrollEl) scrollEl.scrollTop = 0;
@@ -3369,8 +3911,8 @@
       fitA4PreviewPagesToViewport();
     });
 
-    const executeBtn = document.getElementById("btn-print-modal-execute");
-    if (executeBtn) executeBtn.focus();
+    const downloadBtn = document.getElementById("btn-print-modal-download-pdf") || document.getElementById("btn-print-modal-execute");
+    if (downloadBtn) downloadBtn.focus();
   }
 
   function closeProfilePrintPreviewModal() {
@@ -3389,8 +3931,156 @@
     }
   }
 
+  async function downloadProfilePdfDirect() {
+    if (!APP() || profileUiState.isGeneratingPdf) return;
+
+    const downloadBtn = document.getElementById("btn-print-modal-download-pdf");
+    const printBtn = document.getElementById("btn-print-modal-execute");
+    const origDownloadHtml = downloadBtn ? downloadBtn.innerHTML : "";
+
+    profileUiState.isGeneratingPdf = true;
+    if (downloadBtn) {
+      downloadBtn.disabled = true;
+      downloadBtn.innerHTML = `<span>Generating PDF...</span>`;
+    }
+    if (printBtn) printBtn.disabled = true;
+
+    let captureStage = null;
+    try {
+      await ensurePdfExportLibs();
+      const h2c = global.html2canvas;
+      const jsPdfLib = global.jspdf && global.jspdf.jsPDF;
+      if (typeof h2c !== "function" || typeof jsPdfLib !== "function") {
+        throw new Error("PDF export libraries failed to load. Please use Browser Print instead.");
+      }
+
+      const state = APP().getState();
+      renderProfilePrintTargets(state);
+
+      if (document.fonts && document.fonts.ready) {
+        await Promise.race([document.fonts.ready, delayMs(1500)]);
+      }
+
+      const previewEl = document.getElementById("profile-print-preview-sheet");
+      const sourceSheets = previewEl ? Array.from(previewEl.querySelectorAll(".a4-page-sheet")) : [];
+      if (!sourceSheets.length) {
+        throw new Error("No A4 pages available to export.");
+      }
+
+      captureStage = document.createElement("div");
+      captureStage.className = "a4-capture-stage";
+      document.body.appendChild(captureStage);
+
+      const JsPDFCtor = jsPdfLib;
+      const pdf = new JsPDFCtor({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+      const pdfPageW = 210;
+      const pdfPageH = 297;
+      let pdfPageCount = 0;
+
+      for (let i = 0; i < sourceSheets.length; i += 1) {
+        const clonedSheet = sourceSheets[i].cloneNode(true);
+        clonedSheet.style.transform = "none";
+        clonedSheet.style.transformOrigin = "top left";
+        clonedSheet.style.margin = "0";
+        clonedSheet.querySelectorAll(".a4-section-break-btn").forEach((el) => el.remove());
+
+        captureStage.innerHTML = "";
+        captureStage.appendChild(clonedSheet);
+
+        let canvas;
+        try {
+          canvas = await h2c(clonedSheet, {
+            scale: 2,
+            useCORS: true,
+            allowTaint: false,
+            backgroundColor: "#ffffff",
+            imageTimeout: 4500,
+            logging: false
+          });
+        } catch (_) {
+          // Retry after removing external non-data images if CORS blocks canvas export
+          clonedSheet.querySelectorAll("img").forEach((img) => {
+            const src = img.getAttribute("src") || "";
+            if (!src.startsWith("data:") && !src.startsWith("blob:")) {
+              img.hidden = true;
+              if (img.nextElementSibling && img.nextElementSibling.classList.contains("avatar-placeholder")) {
+                img.nextElementSibling.hidden = false;
+              }
+            }
+          });
+          canvas = await h2c(clonedSheet, {
+            scale: 2,
+            useCORS: false,
+            allowTaint: false,
+            backgroundColor: "#ffffff",
+            logging: false
+          });
+        }
+
+        let imgData;
+        try {
+          imgData = canvas.toDataURL("image/jpeg", 0.95);
+        } catch (_) {
+          // Fallback if external image tainted canvas
+          clonedSheet.querySelectorAll("img").forEach((img) => {
+            const src = img.getAttribute("src") || "";
+            if (!src.startsWith("data:") && !src.startsWith("blob:")) {
+              img.remove();
+            }
+          });
+          canvas = await h2c(clonedSheet, {
+            scale: 2,
+            useCORS: false,
+            allowTaint: false,
+            backgroundColor: "#ffffff",
+            logging: false
+          });
+          imgData = canvas.toDataURL("image/jpeg", 0.95);
+        }
+
+        const renderedImgH = (canvas.height * pdfPageW) / canvas.width;
+        let heightLeft = renderedImgH;
+        let yOffset = 0;
+
+        while (heightLeft > 1) {
+          if (pdfPageCount > 0) {
+            pdf.addPage("a4", "portrait");
+          }
+          pdf.addImage(imgData, "JPEG", 0, yOffset, pdfPageW, renderedImgH, undefined, "FAST");
+          pdfPageCount += 1;
+          heightLeft -= pdfPageH;
+          yOffset -= pdfPageH;
+        }
+      }
+
+      const bio = state?.profile?.bio?.data || {};
+      const displayName = APP().formatDisplayNameForTarget("profileResume", state) || bio.nickName || "profile";
+      const fileSlug = displayName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      pdf.save(`${fileSlug || "profile"}-a4.pdf`);
+      showToast("A4 PDF downloaded successfully.");
+    } catch (err) {
+      console.error("[ProfileApp] PDF download error:", err);
+      showToast(err && err.message ? err.message : "Failed to generate A4 PDF.", true);
+    } finally {
+      if (captureStage && captureStage.parentNode) {
+        captureStage.parentNode.removeChild(captureStage);
+      }
+      profileUiState.isGeneratingPdf = false;
+      if (downloadBtn) {
+        downloadBtn.disabled = false;
+        downloadBtn.innerHTML = origDownloadHtml;
+        refreshIcons(downloadBtn);
+      }
+      if (printBtn) printBtn.disabled = false;
+    }
+  }
+
   function prepareDocumentForPrint() {
     if (!APP()) return;
+    loadPrintPrefs();
     const state = APP().getState();
     const bio = state?.profile?.bio?.data || {};
     const pageType = document.body.getAttribute("data-page");
@@ -3400,13 +4090,27 @@
         studioUiState.savedPrintTitle = document.title;
       }
       const cl = getActiveCoverLetterDraft(state);
-      if (studioUiState.activeTab === "cover-letter") {
-        const senderName = APP().formatDisplayNameForTarget("coverLetter", state) || bio.nickName || "Pelamar";
+      const resumeModal = document.getElementById("resume-print-modal");
+      const isResumeModalOpen = resumeModal && !resumeModal.hidden;
+      const printingResume = studioUiState.activeTab === "resume" || isResumeModalOpen;
+
+      if (!printingResume && studioUiState.activeTab === "cover-letter") {
+        document.body.classList.remove("is-printing-resume");
+        document.body.classList.add("is-printing-cover-letter");
+        const senderName = APP().formatDisplayNameForTarget("coverLetter", state) || bio.nickName || "Applicant";
         const company = String(cl.company || "").trim();
         document.title = company ? `Cover Letter - ${company} - ${senderName}` : `Cover Letter - ${senderName}`;
+        if (global.CoverLetterStudio && typeof global.CoverLetterStudio.preparePrint === "function") {
+          global.CoverLetterStudio.preparePrint(state);
+        }
       } else {
+        document.body.classList.remove("is-printing-cover-letter");
+        document.body.classList.add("is-printing-resume");
         const personName = APP().formatDisplayNameForTarget("profileResume", state) || bio.nickName || "Resume";
         document.title = `Resume - ${personName}`;
+        if (global.ResumeStudio && typeof global.ResumeStudio.preparePrint === "function") {
+          global.ResumeStudio.preparePrint(state);
+        }
       }
       return;
     }
@@ -3424,7 +4128,7 @@
       document.head.appendChild(pageStyleEl);
     }
     const marginMm = Math.min(35, Math.max(4, Number(profileUiState.printMarginMm) || 12));
-    pageStyleEl.textContent = `@media print { @page { size: A4; margin: ${marginMm}mm; } }`;
+    pageStyleEl.textContent = `@media print { @page { size: A4; margin: 0; } .a4-print-page { padding: ${marginMm}mm; box-sizing: border-box; } }`;
 
     renderProfilePrintTargets(state);
   }
@@ -3434,6 +4138,15 @@
     const pageType = document.body.getAttribute("data-page");
 
     if (pageType === "studio" || document.getElementById("studio-app")) {
+      document.body.classList.remove("is-printing-resume", "is-printing-cover-letter");
+      const resumePageStyleEl = document.getElementById("dynamic-resume-print-page-style");
+      if (resumePageStyleEl) {
+        resumePageStyleEl.textContent = "";
+      }
+      const clPageStyleEl = document.getElementById("dynamic-cl-print-page-style");
+      if (clPageStyleEl) {
+        clPageStyleEl.textContent = "";
+      }
       if (studioUiState.savedPrintTitle !== null) {
         document.title = studioUiState.savedPrintTitle;
         studioUiState.savedPrintTitle = null;
@@ -3494,6 +4207,8 @@
   }
 
   function renderIndexPage(state) {
+    loadPrintPrefs();
+    populatePrintFontSelect();
     ensurePrintLifecycleBound();
     bindProfilePageEvents();
     applyPageMetaAndBrand(state);
@@ -3515,12 +4230,27 @@
   function syncCoverLetterDraftFromForm() {
     const formEl = document.getElementById("cover-letter-form");
     if (!formEl) return null;
+    if (
+      global.CoverLetterStudio &&
+      typeof global.CoverLetterStudio.extractPayloadFromForm === "function"
+    ) {
+      studioUiState.coverLetterDraft = global.CoverLetterStudio.extractPayloadFromForm(formEl);
+      return studioUiState.coverLetterDraft;
+    }
+    const purposeChecked = formEl.querySelector('input[name="purpose"]:checked');
+    const expChecked = formEl.querySelector('input[name="experienceLevel"]:checked');
     studioUiState.coverLetterDraft = {
+      purpose: purposeChecked && purposeChecked.value === "academic" ? "academic" : "work",
+      experienceLevel:
+        expChecked && expChecked.value === "fresh-graduate" ? "fresh-graduate" : "experienced",
       recipient: formEl.recipient ? formEl.recipient.value : "",
       company: formEl.company ? formEl.company.value : "",
       companyAddress: formEl.companyAddress ? formEl.companyAddress.value : "",
       position: formEl.position ? formEl.position.value : "",
+      letterCity: formEl.letterCity ? formEl.letterCity.value : "",
       date: formEl.date ? formEl.date.value : "",
+      attachment: formEl.attachment ? formEl.attachment.value : "",
+      includeBiodataBlock: formEl.includeBiodataBlock ? formEl.includeBiodataBlock.checked : true,
       includeSignature: formEl.includeSignature ? formEl.includeSignature.checked : true,
       body: formEl.body ? formEl.body.value : ""
     };
@@ -3631,6 +4361,13 @@
       const bodyEl = document.getElementById("studio-item-modal-body");
       if (bodyEl) bodyEl.innerHTML = "";
       updateDirtyIndicators();
+    } else if (modalType === "bookmark") {
+      studioUiState.renamingBookmarkId = null;
+    } else if (modalType === "backup") {
+      studioUiState.pendingImport = null;
+      const importInput = document.getElementById("input-import-txt");
+      if (importInput) importInput.value = "";
+      renderImportPreviewCard();
     }
 
     studioUiState.activeModal = null;
@@ -3659,10 +4396,15 @@
 
     const state = APP().getState();
     if (modalType === "bookmark") {
+      studioUiState.renamingBookmarkId = null;
       setProcessStatus("bm-process-status", null);
       renderStudioBookmarksList();
+      renderStorageQuotaMeters();
     } else if (modalType === "backup") {
+      studioUiState.pendingImport = null;
       setProcessStatus("backup-process-status", null);
+      renderImportPreviewCard();
+      renderStorageQuotaMeters();
       renderPrivacyHint(state);
       refreshLiveShareLink(state);
     }
@@ -3746,9 +4488,9 @@
 
     try {
       const state = stateObj || APP().getState();
-      const modeSelect = document.getElementById("export-privacy-mode");
+      const shareModeSelect = document.getElementById("share-privacy-mode");
       const stripBase64El = document.getElementById("share-strip-base64");
-      const publicOnly = modeSelect ? modeSelect.value === "public" : true;
+      const publicOnly = shareModeSelect ? shareModeSelect.value === "public" : true;
       const stripBase64Images = stripBase64El ? stripBase64El.checked : true;
 
       const result = APP().generateShareLink(state, "index.html", {
@@ -3765,10 +4507,11 @@
       if (copyBtn) copyBtn.disabled = false;
 
       if (shareMeta) {
-        const lenNote = `Panjang URL: ${result.length} karakter`;
+        const modeTag = publicOnly ? "Mode Publik" : "Mode Lengkap (Privat)";
+        const lenNote = `${modeTag} • Panjang URL: ${result.length} karakter • Kompresi lokal siap offline`;
         const warnNote = result.isLong
           ? ` • Peringatan: melebihi ${result.maxRecommendedLength} karakter, sebagian aplikasi pesan bisa memotong URL panjang (gunakan Export File .txt jika perlu).`
-          : " • Ukuran aman untuk dibagikan.";
+          : " • Ukuran aman dibagikan.";
         shareMeta.textContent = lenNote + warnNote;
       }
     } catch (err) {
@@ -3785,6 +4528,15 @@
       studioUiState.dirty.bio ||
         studioUiState.dirty.item ||
         studioUiState.dirty.coverLetter
+    );
+  }
+
+  function hasAnyUnsavedSettingsEdit() {
+    return Boolean(
+      studioUiState.itemsPerPageEditMode ||
+        studioUiState.themeEditMode ||
+        studioUiState.privacyEditMode ||
+        studioUiState.visibilityEditMode
     );
   }
 
@@ -4076,7 +4828,12 @@
       if (clForm) {
         applyFormDataObject(clForm, draft.data);
         syncCoverLetterDraftFromForm();
-        renderCoverLetterFormAndPreview(state, true);
+        if (
+          global.CoverLetterStudio &&
+          typeof global.CoverLetterStudio.renderFormAndPreview === "function"
+        ) {
+          global.CoverLetterStudio.renderFormAndPreview(state, true);
+        }
         markFormDirty("coverLetter");
       }
     } else if (draft.formType === "bio") {
@@ -4188,6 +4945,25 @@
   }
 
   function renderStudioStatusBar(state) {
+    const statusBarEl = document.getElementById("studio-status-bar");
+    const hideStatusBar =
+      studioUiState.activeTab === "resume" || studioUiState.activeTab === "cover-letter";
+    if (statusBarEl) {
+      statusBarEl.hidden = hideStatusBar;
+      if (hideStatusBar) {
+        statusBarEl.classList.remove("is-stuck", "is-mobile-expanded");
+        const stToggleBtn = document.getElementById("btn-status-bar-toggle");
+        const stToggleLabel = document.getElementById("btn-status-bar-toggle-label");
+        if (stToggleBtn) stToggleBtn.setAttribute("aria-expanded", "false");
+        if (stToggleLabel) stToggleLabel.textContent = "Detail";
+      }
+    }
+    if (hideStatusBar) {
+      updateDirtyIndicators();
+      renderDraftRecoveryBanner();
+      return;
+    }
+
     const badge = document.getElementById("studio-source-badge");
     const undoBtn = document.getElementById("btn-undo-autobackup");
     const metricsEl = document.getElementById("studio-summary-metrics");
@@ -4232,7 +5008,19 @@
         const arr = state?.profile?.[key]?.items;
         return sum + (Array.isArray(arr) ? arr.length : 0);
       }, 0);
-      metricsEl.textContent = `Biodata + ${PROFILE_SECTION_ORDER.length} Bagian • ${totalItems} Item`;
+      if (studioUiState.activeTab === "resume") {
+        metricsEl.textContent =
+          global.ResumeStudio && typeof global.ResumeStudio.getStatusMetricsText === "function"
+            ? global.ResumeStudio.getStatusMetricsText(state, totalItems)
+            : `Resume • ${totalItems} Item`;
+      } else if (studioUiState.activeTab === "cover-letter") {
+        metricsEl.textContent =
+          global.CoverLetterStudio && typeof global.CoverLetterStudio.getStatusMetricsText === "function"
+            ? global.CoverLetterStudio.getStatusMetricsText(state)
+            : "Cover Letter";
+      } else {
+        metricsEl.textContent = `Biodata + ${PROFILE_SECTION_ORDER.length} Bagian • ${totalItems} Item`;
+      }
     }
 
     if (undoBtn && typeof APP().getAutoBackup === "function") {
@@ -4324,10 +5112,39 @@
   }
 
   function renderStudioSettingsTable(state) {
-    const perPageInput = document.getElementById("studio-items-per-page");
-    if (perPageInput && document.activeElement !== perPageInput) {
-      perPageInput.value = APP().getItemsPerPage(state);
+    const isEditingItems = Boolean(studioUiState.itemsPerPageEditMode);
+    const savedItemsPerPage = APP().getItemsPerPage(state);
+    const activeItemsPerPage = isEditingItems
+      ? clampItemsPerPageDraft(studioUiState.itemsPerPageDraft, savedItemsPerPage)
+      : savedItemsPerPage;
+    if (!isEditingItems) {
+      studioUiState.itemsPerPageDraft = savedItemsPerPage;
     }
+
+    const itemsCard = document.getElementById("settings-sec-items");
+    if (itemsCard) {
+      itemsCard.classList.toggle("is-locked", !isEditingItems);
+      itemsCard.classList.toggle("is-editing", isEditingItems);
+    }
+    const perPageInput = document.getElementById("studio-items-per-page");
+    if (perPageInput) {
+      if (document.activeElement !== perPageInput) {
+        perPageInput.value = activeItemsPerPage;
+      }
+      perPageInput.disabled = !isEditingItems;
+    }
+    const itemsStatusPill = document.getElementById("studio-items-status-pill");
+    if (itemsStatusPill) {
+      itemsStatusPill.textContent = `${activeItemsPerPage} Item / Halaman`;
+    }
+    const btnEditItems = document.getElementById("btn-edit-items");
+    const btnSaveItems = document.getElementById("btn-save-items");
+    const btnCancelItems = document.getElementById("btn-cancel-items");
+    const itemsDirtyPill = document.getElementById("studio-items-dirty-pill");
+    if (btnEditItems) btnEditItems.hidden = isEditingItems;
+    if (btnSaveItems) btnSaveItems.hidden = !isEditingItems;
+    if (btnCancelItems) btnCancelItems.hidden = !isEditingItems;
+    if (itemsDirtyPill) itemsDirtyPill.hidden = !isEditingItems;
 
     const legacyLang = state?.settings?.documentLang === "en" ? "en" : "id";
     const resumeLang =
@@ -4356,15 +5173,27 @@
         APP().getSourceType() === "url" ? studioUiState.coverLetterLang || coverLetterLang : coverLetterLang;
     }
 
-    const resumeTmpl = state?.settings?.resumeTemplate || studioUiState.resumeTemplate || "clean-modern";
-    studioUiState.resumeTemplate = resumeTmpl;
+    const savedResumeTmpl = state?.settings?.resumeTemplate || "clean-modern";
+    const resumeTmpl =
+      APP().getSourceType() === "url"
+        ? studioUiState.resumeTemplate || savedResumeTmpl
+        : savedResumeTmpl;
+    if (APP().getSourceType() !== "url") {
+      studioUiState.resumeTemplate = savedResumeTmpl;
+    }
     const resumeSelect = document.getElementById("resume-template-select");
     if (resumeSelect && document.activeElement !== resumeSelect) {
       resumeSelect.value = resumeTmpl;
     }
 
-    const clTmpl = state?.settings?.coverLetterTemplate || studioUiState.coverLetterTemplate || "formal-standard";
-    studioUiState.coverLetterTemplate = clTmpl;
+    const savedClTmpl = state?.settings?.coverLetterTemplate || "formal-standard";
+    const clTmpl =
+      APP().getSourceType() === "url"
+        ? studioUiState.coverLetterTemplate || savedClTmpl
+        : savedClTmpl;
+    if (APP().getSourceType() !== "url") {
+      studioUiState.coverLetterTemplate = savedClTmpl;
+    }
     const clSelect = document.getElementById("cover-letter-template-select");
     if (clSelect && document.activeElement !== clSelect) {
       clSelect.value = clTmpl;
@@ -4536,6 +5365,46 @@
     { key: "visibility", targetId: "studio-visibility-card", label: "Visibilitas Kolom Biodata", icon: "eye" }
   ];
 
+  function getStudioResumeSections(state) {
+    if (global.ResumeStudio && typeof global.ResumeStudio.getSectionsForNav === "function") {
+      return global.ResumeStudio.getSectionsForNav(state);
+    }
+    return [];
+  }
+
+  function syncStickyStatusBarState() {
+    const rbMobileSwitchEl = document.getElementById("rb-mobile-switch");
+    if (rbMobileSwitchEl) {
+      if (studioUiState.activeTab !== "resume") {
+        rbMobileSwitchEl.classList.remove("is-stuck");
+      } else {
+        const rbRect = rbMobileSwitchEl.getBoundingClientRect();
+        rbMobileSwitchEl.classList.toggle("is-stuck", rbRect.top <= 72 && global.scrollY > 12);
+      }
+    }
+    const clMobileSwitchEl = document.getElementById("cl-mobile-switch");
+    if (clMobileSwitchEl) {
+      if (studioUiState.activeTab !== "cover-letter") {
+        clMobileSwitchEl.classList.remove("is-stuck");
+      } else {
+        const clRect = clMobileSwitchEl.getBoundingClientRect();
+        clMobileSwitchEl.classList.toggle("is-stuck", clRect.top <= 72 && global.scrollY > 12);
+      }
+    }
+    const statusBarEl = document.getElementById("studio-status-bar");
+    if (!statusBarEl) return;
+    if (
+      statusBarEl.hidden ||
+      studioUiState.activeTab === "resume" ||
+      studioUiState.activeTab === "cover-letter"
+    ) {
+      statusBarEl.classList.remove("is-stuck");
+      return;
+    }
+    const rect = statusBarEl.getBoundingClientRect();
+    statusBarEl.classList.toggle("is-stuck", rect.top <= 72 && global.scrollY > 12);
+  }
+
   function closeFloatingStudioPopovers(exceptPanelId = null) {
     ["studio-floating-groups", "studio-floating-tabs"].forEach((id) => {
       if (id === exceptPanelId) return;
@@ -4585,6 +5454,28 @@
     if (floatingList) {
       floatingList.querySelectorAll("[data-settings-section]").forEach((btn) => {
         btn.classList.toggle("is-active", btn.getAttribute("data-settings-section") === secMeta.key);
+      });
+    }
+  }
+
+  function syncResumeNavHighlight(activeKey, state) {
+    const sections = getStudioResumeSections(state || (APP() ? APP().getState() : null));
+    const secMeta = sections.find((s) => s.key === activeKey) || sections[0];
+    if (!secMeta) return;
+    studioUiState.activeResumeSection = secMeta.key;
+
+    if (studioUiState.activeTab !== "resume") return;
+
+    const toggleBtn = document.getElementById("studio-floating-groups-toggle");
+    if (toggleBtn) {
+      toggleBtn.innerHTML = `${iconTag(secMeta.icon, "ui-icon")}<span id="studio-floating-group-label">${escapeHtml(secMeta.label)}</span>`;
+      refreshIcons(toggleBtn);
+    }
+
+    const floatingList = document.getElementById("studio-floating-groups-list");
+    if (floatingList) {
+      floatingList.querySelectorAll("[data-resume-nav-section]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.getAttribute("data-resume-nav-section") === secMeta.key);
       });
     }
   }
@@ -4667,6 +5558,20 @@
         `;
       }).join("");
       refreshIcons(floatingList);
+      return;
+    }
+
+    if (tab === "resume") {
+      floatingGroups.hidden = true;
+      floatingGroups.classList.remove("is-open");
+      if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
+      return;
+    }
+
+    if (tab === "cover-letter") {
+      floatingGroups.hidden = true;
+      floatingGroups.classList.remove("is-open");
+      if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
       return;
     }
 
@@ -5531,8 +6436,16 @@
   }
 
   function extractCoverLetterPayloadFromForm(formEl) {
+    if (
+      global.CoverLetterStudio &&
+      typeof global.CoverLetterStudio.extractPayloadFromForm === "function"
+    ) {
+      return global.CoverLetterStudio.extractPayloadFromForm(formEl);
+    }
     const fd = new FormData(formEl);
     return {
+      purpose: fd.get("purpose") === "academic" ? "academic" : "work",
+      experienceLevel: fd.get("experienceLevel") === "fresh-graduate" ? "fresh-graduate" : "experienced",
       recipient: fd.get("recipient") || "",
       company: fd.get("company") || "",
       companyAddress: fd.get("companyAddress") || "",
@@ -5605,6 +6518,70 @@
     return committed;
   }
 
+  function formatStorageBytes(bytes) {
+    const val = Number(bytes) || 0;
+    if (val < 1024) return `${val} B`;
+    if (val < 1024 * 1024) return `${(val / 1024).toFixed(1)} KB`;
+    return `${(val / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function renderStorageQuotaMeters() {
+    if (!APP() || typeof APP().getStorageUsageStats !== "function") return;
+    const stats = APP().getStorageUsageStats();
+    const fillClass =
+      stats.level === "danger" ? "is-danger" : stats.level === "warn" ? "is-warn" : "";
+
+    let noteHtml = "";
+    if (stats.level === "danger") {
+      noteHtml = `<p class="storage-quota-note is-danger">Kapasitas penyimpanan lokal hampir penuh (${stats.percent}%). Hapus bookmark lama atau ganti foto Base64 dengan URL gambar eksternal agar penyimpanan tidak gagal.</p>`;
+    } else if (stats.level === "warn" || stats.base64Count > 0) {
+      const b64Info =
+        stats.base64Count > 0
+          ? `${stats.base64Count} salinan gambar Base64 terdeteksi di penyimpanan lokal (workspace/bookmark/auto-backup). `
+          : "";
+      noteHtml = `<p class="storage-quota-note">${escapeHtml(b64Info)}${
+        stats.level === "warn"
+          ? "Pemakaian mendekati batas ~5 MB browser."
+          : "Batas aman ~5 MB; hapus slot bookmark lama jika kuota menipis."
+      }</p>`;
+    }
+
+    const html = `
+      <div class="storage-quota-header">
+        <span class="storage-quota-title">Kapasitas Penyimpanan Browser</span>
+        <span class="storage-quota-value">${escapeHtml(formatStorageBytes(stats.totalUsedBytes))} / ~5 MB (${stats.percent}%)</span>
+      </div>
+      <div class="storage-quota-bar" role="progressbar" aria-valuenow="${Math.round(stats.percent)}" aria-valuemin="0" aria-valuemax="100">
+        <div class="storage-quota-fill ${fillClass}" style="width: ${Math.max(2, stats.percent)}%;"></div>
+      </div>
+      <div class="storage-quota-breakdown">
+        <span>Workspace Aktif: <strong>${escapeHtml(formatStorageBytes(stats.activeBytes))}</strong></span>
+        <span>Bookmark (${stats.bookmarkCount} slot): <strong>${escapeHtml(formatStorageBytes(stats.bookmarksBytes))}</strong></span>
+        <span>Auto-Backup: <strong>${escapeHtml(formatStorageBytes(stats.autoBackupBytes))}</strong></span>
+        <span>Draf/Cetak: <strong>${escapeHtml(formatStorageBytes(stats.formDraftBytes + stats.printPrefsBytes))}</strong></span>
+        ${
+          stats.hasAutoBackup
+            ? `<button type="button" class="btn-mini" data-clear-autobackup title="Hapus cadangan undo sementara untuk menghemat ruang">Bersihkan Auto-Backup</button>`
+            : ""
+        }
+      </div>
+      ${noteHtml}
+    `;
+
+    ["bm-storage-meter", "backup-storage-meter"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = html;
+    });
+  }
+
+  function isBookmarkMatchingActiveOrigin(bm, stateObj) {
+    if (!bm || !stateObj || APP().getSourceType() === "url") return false;
+    const origin = stateObj.meta?.sourceOrigin;
+    if (!origin || origin.kind !== "bookmark") return false;
+    if (origin.bookmarkId) return origin.bookmarkId === bm.id;
+    return Boolean(origin.label && origin.label === bm.label);
+  }
+
   function renderStudioBookmarksList() {
     const listEl = document.getElementById("studio-bookmarks-list");
     const slotCounterEl = document.getElementById("bm-slot-counter");
@@ -5612,10 +6589,12 @@
     const mobileCountEl = document.getElementById("mobile-bookmark-count");
 
     renderBookmarkUnsavedWarning();
+    renderStorageQuotaMeters();
 
     if (!APP() || typeof APP().getBookmarks !== "function") return;
 
     const bookmarks = APP().getBookmarks();
+    const activeState = APP().getState();
     const maxBm = APP().MAX_BOOKMARKS || 7;
     const isFull = bookmarks.length >= maxBm;
 
@@ -5627,42 +6606,69 @@
       mobileCountEl.textContent = `${bookmarks.length}/${maxBm}`;
     }
     if (slotCounterEl) {
-      slotCounterEl.textContent = `${bookmarks.length} / ${maxBm} Terpakai`;
+      slotCounterEl.textContent = `${bookmarks.length} / ${maxBm} Slot`;
       slotCounterEl.classList.toggle("is-full", isFull);
     }
 
     if (!listEl) return;
 
     if (!bookmarks.length) {
-      listEl.innerHTML = `<p class="empty-note">Belum ada bookmark/snapshot lokal tersimpan (0/${maxBm}).</p>`;
+      listEl.innerHTML = `<p class="empty-note">Belum ada slot Bookmark Profil tersimpan (0/${maxBm}).</p>`;
       return;
     }
 
     listEl.innerHTML = bookmarks
-      .map(
-        (bm) => `
-          <div class="bookmark-item-row" data-bookmark-id="${escapeHtml(bm.id)}">
+      .map((bm) => {
+        const isActive = isBookmarkMatchingActiveOrigin(bm, activeState);
+        const isRenaming = studioUiState.renamingBookmarkId === bm.id;
+
+        const metaHtml = isRenaming
+          ? `
+            <div class="bookmark-rename-row">
+              <input
+                type="text"
+                class="bookmark-rename-input"
+                data-rename-input="${escapeHtml(bm.id)}"
+                value="${escapeHtml(bm.label)}"
+                aria-label="Nama baru Bookmark"
+              />
+              <button type="button" class="btn-mini btn-primary" data-save-rename-bookmark="${escapeHtml(bm.id)}">Simpan</button>
+              <button type="button" class="btn-mini" data-cancel-rename-bookmark="${escapeHtml(bm.id)}">Batal</button>
+            </div>
+          `
+          : `
             <div class="bookmark-meta">
               <div class="bookmark-title-line">
                 <strong>${escapeHtml(bm.label)}</strong>
-                <span class="bookmark-origin-pill">${escapeHtml(bm.origin || "Snapshot")}</span>
+                ${isActive ? `<span class="bookmark-active-badge">Aktif</span>` : ""}
+                <span class="bookmark-origin-pill">${escapeHtml(bm.origin || "Bookmark")}</span>
               </div>
               <small>${escapeHtml(formatTimestamp(bm.savedAt))}</small>
             </div>
-            <div class="bookmark-actions">
-              <button type="button" class="btn-mini" data-apply-bookmark="${escapeHtml(bm.id)}">Muat</button>
-              <button type="button" class="btn-mini" data-replace-bookmark="${escapeHtml(bm.id)}" title="Timpa slot ini dengan data profil aktif saat ini">Timpa</button>
-              <button type="button" class="btn-mini btn-danger" data-delete-bookmark="${escapeHtml(bm.id)}">Hapus</button>
-            </div>
+          `;
+
+        return `
+          <div class="bookmark-item-row ${isActive ? "is-active" : ""}" data-bookmark-id="${escapeHtml(bm.id)}">
+            ${metaHtml}
+            ${
+              isRenaming
+                ? ""
+                : `<div class="bookmark-actions">
+                    <button type="button" class="btn-mini" data-apply-bookmark="${escapeHtml(bm.id)}" title="Muat isi Bookmark ini ke Workspace Aktif">Muat</button>
+                    <button type="button" class="btn-mini" data-replace-bookmark="${escapeHtml(bm.id)}" title="Timpa isi slot Bookmark ini dengan data Workspace Aktif">Timpa</button>
+                    <button type="button" class="btn-mini" data-rename-bookmark="${escapeHtml(bm.id)}" title="Ubah nama Bookmark tanpa mengubah isinya">Ubah Nama</button>
+                    <button type="button" class="btn-mini btn-danger" data-delete-bookmark="${escapeHtml(bm.id)}" title="Hapus slot Bookmark ini (Workspace Aktif tetap aman)">Hapus</button>
+                  </div>`
+            }
           </div>
-        `
-      )
+        `;
+      })
       .join("");
   }
 
-  function renderPrivacyHint(state) {
+  function renderExportPrivacyHint(state) {
     const modeSelect = document.getElementById("export-privacy-mode");
-    const warnEl = document.getElementById("share-privacy-warning");
+    const warnEl = document.getElementById("export-privacy-warning");
     if (!warnEl || !state) return;
 
     const isPublic = modeSelect ? modeSelect.value === "public" : true;
@@ -5674,395 +6680,122 @@
       bio.email ? "email" : ""
     ].filter(Boolean);
 
+    warnEl.classList.toggle("is-danger-alert", !isPublic);
     if (isPublic) {
       warnEl.textContent =
-        "Mode Publik (profile.txt): field biodata yang tidak dicentang pada visibilitas serta draf Cover Letter pribadi otomatis dibuang agar aman diunggah ke GitHub Pages atau dibagikan via link.";
+        "Mode Backup Publik (profile.txt): biodata tersembunyi dan draf Cover Letter otomatis dibuang sehingga aman untuk GitHub Pages.";
     } else {
-      warnEl.textContent = `Peringatan Backup Lengkap (profile-backup-full.txt): menyertakan seluruh data pribadi${
+      warnEl.textContent = `Mode Backup Lengkap Pribadi (profile-backup-full.txt): menyertakan seluruh data pribadi${
         exposed.length ? ` (${exposed.join(", ")})` : ""
-      }, field tersembunyi, dan draf Cover Letter.`;
+      }, field tersembunyi, dan draf Cover Letter. Hanya memengaruhi File Backup .txt, bukan Shareable Link.`;
     }
   }
 
-  function renderResumePreview(state) {
-    const previewEl = document.getElementById("resume-preview-area");
-    if (!previewEl) return;
+  function renderSharePrivacyHint(state) {
+    const shareSelect = document.getElementById("share-privacy-mode");
+    const warnEl = document.getElementById("share-privacy-warning");
+    if (!warnEl || !state) return;
 
-    const savedResumeLang =
-      state?.settings?.resumeLang === "en" || state?.settings?.resumeLang === "id"
-        ? state.settings.resumeLang
-        : state?.settings?.documentLang === "en"
-          ? "en"
-          : "id";
-    const docLang =
-      APP().getSourceType() === "url"
-        ? studioUiState.resumeLang || savedResumeLang
-        : savedResumeLang;
-    const labels =
-      docLang === "en"
-        ? {
-            biodata: "Personal Details",
-            experience: "Work Experience",
-            education: "Education",
-            skills: "Skills",
-            achievements: "Achievements",
-            courses: "Courses & Training",
-            publications: "Publications",
-            books: "Books",
-            languages: "Languages",
-            organizations: "Organizations",
-            projects: "Projects",
-            interests: "Interests",
-            social: "Social Links",
-            score: "Score/GPA"
-          }
-        : {
-            biodata: "Biodata",
-            experience: "Experience",
-            education: "Education",
-            skills: "Skills",
-            achievements: "Achievements",
-            courses: "Course & Training",
-            publications: "Publication",
-            books: "Book",
-            languages: "Languages",
-            organizations: "Organizations",
-            projects: "Projects",
-            interests: "Interests",
-            social: "Social Media",
-            score: "Skor"
-          };
+    const isPublic = shareSelect ? shareSelect.value === "public" : true;
+    const bio = state.profile?.bio?.data || {};
+    const exposed = [
+      bio.phone ? "nomor telepon" : "",
+      bio.address ? "alamat" : "",
+      bio.dateOfBirth ? "tanggal lahir" : "",
+      bio.email ? "email" : ""
+    ].filter(Boolean);
 
-    const bio = state.profile.bio.data || {};
-    const fullNameDisplay =
-      (APP().formatDisplayNameForTarget ? APP().formatDisplayNameForTarget("profileResume", state) : "") ||
-      bio.nickName ||
-      "Nama Lengkap";
-    const excludedHeaderKeys = new Set(["avatar", "fullName", "professionalTitle"]);
-    const biodataItems = APP().getFilteredBiodata("profileResume", state).filter(
-      (x) => x.value && !excludedHeaderKeys.has(x.key)
-    );
-    const showAvatar = APP().isBiodataVisible("avatar", "profileResume", state);
-    const safeAvatarUrl = showAvatar ? sanitizeUrl(bio.avatar) : "";
+    warnEl.classList.toggle("is-danger-alert", !isPublic);
+    if (isPublic) {
+      warnEl.textContent =
+        "Shareable Link Publik aktif: biodata tersembunyi & Cover Letter dibuang sehingga aman dibagikan lewat WhatsApp/LinkedIn/email.";
+    } else {
+      warnEl.textContent = `PERHATIAN PRIVASI: Shareable Link ini disetel ke Mode Lengkap dan menyertakan biodata privat${
+        exposed.length ? ` (${exposed.join(", ")})` : ""
+      } serta Cover Letter di dalam URL. Kirim hanya ke pihak terpercaya.`;
+    }
+  }
 
-    const biodataHtml = biodataItems.length
-      ? `<ul class="doc-bio-list">${biodataItems
-          .map((d) => `<li><strong>${escapeHtml(d.label)}:</strong> ${escapeHtml(d.value)}</li>`)
-          .join("")}</ul>`
-      : "";
+  function renderPrivacyHint(state) {
+    renderExportPrivacyHint(state);
+    renderSharePrivacyHint(state);
+  }
 
-    const expItems = state.profile.experience?.items || [];
-    const eduItems = state.profile.education?.items || [];
-    const skillItems = state.profile.skill?.items || [];
-    const achItems = state.profile.achievement?.items || [];
-    const crsItems = state.profile.courseTraining?.items || [];
-    const pubItems = state.profile.scientificPublication?.items || [];
-    const bookItems = state.profile.book?.items || [];
-    const lngItems = state.profile.language?.items || [];
-    const orgItems = state.profile.organization?.items || [];
-    const prjItems = state.profile.project?.items || [];
-    const intrItems = state.profile.interest?.items || [];
-    const socItems = state.profile.socialMedia?.items || [];
+  function renderImportPreviewCard() {
+    const cardEl = document.getElementById("import-preview-card");
+    const titleEl = document.getElementById("import-preview-title");
+    const sizeEl = document.getElementById("import-preview-filesize");
+    const bodyEl = document.getElementById("import-preview-body");
+    const bmCheckEl = document.getElementById("import-save-bookmark-check");
+    const bmLabelEl = document.getElementById("import-save-bookmark-label");
+    if (!cardEl || !bodyEl) return;
 
-    const activeResumeTmpl = state?.settings?.resumeTemplate || studioUiState.resumeTemplate || "clean-modern";
-    previewEl.className = `doc-preview doc-resume template-${activeResumeTmpl}`;
-    previewEl.innerHTML = `
-      <header class="doc-header doc-resume-header ${safeAvatarUrl ? "has-avatar" : ""}">
+    const pending = studioUiState.pendingImport;
+    if (!pending) {
+      cardEl.hidden = true;
+      bodyEl.innerHTML = "";
+      return;
+    }
+
+    const s = pending.summary || {};
+    if (titleEl) {
+      titleEl.textContent = `Pratinjau Restore: ${pending.fileName}`;
+    }
+    if (sizeEl) {
+      sizeEl.textContent = formatStorageBytes(pending.fileSize);
+    }
+
+    const bookmarks = APP() && typeof APP().getBookmarks === "function" ? APP().getBookmarks() : [];
+    const maxBm = (APP() && APP().MAX_BOOKMARKS) || 7;
+    const isBmFull = bookmarks.length >= maxBm;
+    if (bmCheckEl) {
+      bmCheckEl.checked = !isBmFull;
+      bmCheckEl.disabled = isBmFull;
+    }
+    if (bmLabelEl) {
+      bmLabelEl.textContent = isBmFull
+        ? `Slot Bookmark Profil penuh (${bookmarks.length}/${maxBm}) — Restore tetap masuk ke Workspace Aktif`
+        : `Juga simpan ke slot Bookmark Profil (${bookmarks.length}/${maxBm} terpakai)`;
+    }
+
+    const sectionSummary = PROFILE_SECTION_ORDER.map((key) => {
+      const count = (s.sectionCounts && s.sectionCounts[key]) || 0;
+      if (!count) return "";
+      const meta = APP().SECTION_META[key] || { title: key };
+      return `${meta.title}: ${count}`;
+    })
+      .filter(Boolean)
+      .join(" • ");
+
+    bodyEl.innerHTML = `
+      <div><strong>${escapeHtml(s.fullName || "Tanpa Nama")}</strong>${
+        s.headline ? ` — ${escapeHtml(s.headline)}` : ""
+      }</div>
+      <div class="import-preview-meta-row">
+        <span class="import-preview-pill">Total ${s.totalItems || 0} item profil</span>
+        <span class="import-preview-pill ${s.hasCoverLetter ? "is-priv" : ""}">${
+          s.hasCoverLetter ? "Berisi Cover Letter" : "Tanpa Cover Letter (Publik)"
+        }</span>
+        <span class="import-preview-pill">${s.base64Count || 0} gambar Base64</span>
         ${
-          safeAvatarUrl
-            ? `<img src="${escapeHtml(safeAvatarUrl)}" alt="${escapeHtml(fullNameDisplay)}" class="doc-resume-avatar" />`
+          s.updatedAt
+            ? `<span class="import-preview-pill">Diperbarui: ${escapeHtml(formatTimestamp(s.updatedAt))}</span>`
             : ""
         }
-        <div>
-          <h2>${escapeHtml(fullNameDisplay)}</h2>
-          ${bio.headline ? `<p class="doc-headline">${escapeHtml(bio.headline)}</p>` : ""}
-          ${bio.summary ? `<p class="doc-summary">${escapeHtml(bio.summary)}</p>` : ""}
-        </div>
-      </header>
-      ${biodataHtml ? `<section class="doc-block"><h3>${labels.biodata}</h3>${biodataHtml}</section>` : ""}
+      </div>
       ${
-        expItems.length
-          ? `<section class="doc-block"><h3>${labels.experience}</h3>${expItems
-              .map(
-                (e) =>
-                  `<div class="doc-entry"><strong>${escapeHtml(e.role || "")}</strong> — <span>${escapeHtml(e.company || "")}</span> (${escapeHtml(
-                    [e.startDate, e.isCurrent ? "Present" : e.endDate].filter(Boolean).join(" - ")
-                  )})<p>${escapeHtml(e.description || "")}</p></div>`
-              )
-              .join("")}</section>`
-          : ""
-      }
-      ${
-        eduItems.length
-          ? `<section class="doc-block"><h3>${labels.education}</h3>${eduItems
-              .map((ed) => {
-                const isFormal = ed.type !== "informal";
-                return `<div class="doc-entry"><strong>${escapeHtml(ed.schoolOrCampus || "")}</strong> ${
-                  isFormal && ed.department ? `— <span>${escapeHtml(ed.department)}</span>` : ""
-                } (${escapeHtml([ed.entryYear, ed.graduationYear].filter(Boolean).join(" - "))})${
-                  isFormal && ed.score ? ` • ${labels.score}: ${escapeHtml(ed.score)}` : ""
-                }${ed.note ? `<p>${escapeHtml(ed.note)}</p>` : ""}</div>`;
-              })
-              .join("")}</section>`
-          : ""
-      }
-      ${
-        skillItems.length
-          ? `<section class="doc-block"><h3>${labels.skills}</h3><p>${skillItems
-              .map((s) => {
-                const pct = parseOptionalPercent(s.percentage);
-                const levelPart = [s.level, pct !== null ? `${pct}/100` : ""].filter(Boolean).join(" • ");
-                return escapeHtml(
-                  `${s.name || ""}${levelPart ? ` [${levelPart}]` : ""}${s.category ? ` (${s.category})` : ""}`
-                );
-              })
-              .filter(Boolean)
-              .join(" • ")}</p></section>`
-          : ""
-      }
-      ${
-        achItems.length
-          ? `<section class="doc-block"><h3>${labels.achievements}</h3>${achItems
-              .map(
-                (a) =>
-                  `<div class="doc-entry"><strong>${escapeHtml(a.title || "")}</strong> ${
-                    a.issuer || a.year ? `(${escapeHtml([a.issuer, a.year].filter(Boolean).join(", "))})` : ""
-                  }${a.description ? `<p>${escapeHtml(a.description)}</p>` : ""}</div>`
-              )
-              .join("")}</section>`
-          : ""
-      }
-      ${
-        crsItems.length
-          ? `<section class="doc-block"><h3>${labels.courses}</h3>${crsItems
-              .map(
-                (c) =>
-                  `<div class="doc-entry"><strong>${escapeHtml(c.title || "")}</strong> ${
-                    c.organizer || c.year ? `(${escapeHtml([c.organizer, c.year].filter(Boolean).join(", "))})` : ""
-                  }${c.note ? `<p>${escapeHtml(c.note)}</p>` : ""}</div>`
-              )
-              .join("")}</section>`
-          : ""
-      }
-      ${
-        pubItems.length
-          ? `<section class="doc-block"><h3>${labels.publications}</h3>${pubItems
-              .map(
-                (p) =>
-                  `<div class="doc-entry"><strong>${escapeHtml(p.title || "")}</strong>${
-                    p.journalOrConference || p.year
-                      ? ` — <span>${escapeHtml([p.journalOrConference, p.year].filter(Boolean).join(", "))}</span>`
-                      : ""
-                  }${p.authors ? `<p>${escapeHtml(p.authors)}</p>` : ""}${
-                    p.doiOrUrl ? `<p>${escapeHtml(p.doiOrUrl)}</p>` : ""
-                  }</div>`
-              )
-              .join("")}</section>`
-          : ""
-      }
-      ${
-        bookItems.length
-          ? `<section class="doc-block"><h3>${labels.books}</h3>${bookItems
-              .map(
-                (bk) =>
-                  `<div class="doc-entry"><strong>${escapeHtml(bk.title || "")}</strong>${
-                    bk.role ? ` (${escapeHtml(bk.role)})` : ""
-                  }${
-                    bk.publisher || bk.year
-                      ? ` — <span>${escapeHtml([bk.publisher, bk.year].filter(Boolean).join(", "))}</span>`
-                      : ""
-                  }${bk.isbn ? ` • ISBN: ${escapeHtml(bk.isbn)}` : ""}${
-                    bk.description ? `<p>${escapeHtml(bk.description)}</p>` : ""
-                  }</div>`
-              )
-              .join("")}</section>`
-          : ""
-      }
-      ${
-        lngItems.length
-          ? `<section class="doc-block"><h3>${labels.languages}</h3><p>${lngItems
-              .map((l) => {
-                const subs = getLanguageSubSkillsList(l);
-                const subText = subs.length ? ` [${subs.map((x) => `${x.label.split(" / ")[0]} ${x.pct}/100`).join(", ")}]` : "";
-                return escapeHtml(
-                  `${l.language || ""}${l.proficiency ? ` (${l.proficiency})` : ""}${
-                    l.testName || l.testScore ? ` — ${[l.testName, l.testScore].filter(Boolean).join(": ")}` : ""
-                  }${subText}`
-                );
-              })
-              .filter(Boolean)
-              .join(" • ")}</p></section>`
-          : ""
-      }
-      ${
-        orgItems.length
-          ? `<section class="doc-block"><h3>${labels.organizations}</h3>${orgItems
-              .map(
-                (o) =>
-                  `<div class="doc-entry"><strong>${escapeHtml(o.organizationName || "")}</strong> ${
-                    o.role ? `— <span>${escapeHtml(o.role)}</span>` : ""
-                  } ${o.period ? `(${escapeHtml(o.period)})` : ""}${
-                    o.description ? `<p>${escapeHtml(o.description)}</p>` : ""
-                  }</div>`
-              )
-              .join("")}</section>`
-          : ""
-      }
-      ${
-        prjItems.length
-          ? `<section class="doc-block"><h3>${labels.projects}</h3>${prjItems
-              .map((p) => {
-                const techs = Array.isArray(p.techStack)
-                  ? p.techStack
-                  : String(p.techStack || "")
-                      .split(",")
-                      .map((s) => s.trim())
-                      .filter(Boolean);
-                return `<div class="doc-entry"><strong>${escapeHtml(p.title || "")}</strong> ${
-                  p.year ? `(${escapeHtml(p.year)})` : ""
-                }${techs.length ? ` — <span>${escapeHtml(techs.join(", "))}</span>` : ""}${
-                  p.description ? `<p>${escapeHtml(p.description)}</p>` : ""
-                }</div>`;
-              })
-              .join("")}</section>`
-          : ""
-      }
-      ${
-        intrItems.length
-          ? `<section class="doc-block"><h3>${labels.interests}</h3><p>${intrItems
-              .map((i) => escapeHtml(i.name || ""))
-              .filter(Boolean)
-              .join(" • ")}</p></section>`
-          : ""
-      }
-      ${
-        socItems.length
-          ? `<section class="doc-block"><h3>${labels.social}</h3><p>${socItems
-              .map((s) => escapeHtml(`${s.platform || ""}${s.username ? `: ${s.username}` : ""}`))
-              .filter(Boolean)
-              .join(" • ")}</p></section>`
+        sectionSummary
+          ? `<div style="font-size:0.78rem; color: var(--text-muted);">${escapeHtml(sectionSummary)}</div>`
           : ""
       }
     `;
+
+    cardEl.hidden = false;
+    refreshIcons(cardEl);
   }
 
-  function renderCoverLetterFormAndPreview(state, useDraft = false) {
-    const cl = useDraft ? getActiveCoverLetterDraft(state) : state.coverLetter || {};
-    const savedClLang =
-      state?.settings?.coverLetterLang === "en" || state?.settings?.coverLetterLang === "id"
-        ? state.settings.coverLetterLang
-        : state?.settings?.documentLang === "en"
-          ? "en"
-          : "id";
-    const docLang =
-      APP().getSourceType() === "url"
-        ? studioUiState.coverLetterLang || savedClLang
-        : savedClLang;
-    const bio = state.profile.bio.data || {};
-    const senderName =
-      (APP().formatDisplayNameForTarget ? APP().formatDisplayNameForTarget("coverLetter", state) : "") ||
-      (docLang === "en" ? "Applicant Name" : "Nama Pelamar");
-    const senderBiodata = APP().getFilteredBiodata("coverLetter", state).filter((x) => x.value);
-
-    const formEl = document.getElementById("cover-letter-form");
-    if (formEl && (!document.activeElement || !formEl.contains(document.activeElement))) {
-      if (formEl.recipient) formEl.recipient.value = cl.recipient || "";
-      if (formEl.company) formEl.company.value = cl.company || "";
-      if (formEl.companyAddress) formEl.companyAddress.value = cl.companyAddress || "";
-      if (formEl.position) formEl.position.value = cl.position || "";
-      if (formEl.date) formEl.date.value = cl.date || "";
-      if (formEl.body) formEl.body.value = cl.body || "";
-      if (formEl.includeSignature) formEl.includeSignature.checked = cl.includeSignature !== false;
-      if (!studioUiState.coverLetterDraft && !studioUiState.dirty.coverLetter) {
-        captureFormBaseline("coverLetter");
-      }
-    }
-
-    const splitEl = document.querySelector(".cover-letter-split");
-    const toggleBtn = document.getElementById("btn-cl-toggle-preview");
-    if (splitEl) {
-      splitEl.classList.toggle("is-mobile-preview", studioUiState.mobileClPreview);
-    }
-    if (toggleBtn) {
-      toggleBtn.textContent = studioUiState.mobileClPreview
-        ? "Kembali ke Form Surat"
-        : "Lihat Pratinjau Surat";
-    }
-
-    const previewEl = document.getElementById("cover-letter-preview-area");
-    if (!previewEl) return;
-
-    const safeSigUrl = sanitizeUrl(bio.signature);
-    const showSignature = cl.includeSignature !== false && Boolean(safeSigUrl);
-    const formattedBody = applyPlaceholders(cl.body || "", cl);
-    const bodyParagraphs = formattedBody
-      .split(/\n{2,}/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-
-    const recipientFallback = docLang === "en" ? "Hiring Manager" : "HRD / Recruiter";
-    const recipientFormatted = applyPlaceholders(cl.recipient || recipientFallback, cl);
-    const companyFormatted = applyPlaceholders(cl.company || "", cl);
-    const positionFormatted = applyPlaceholders(cl.position || "", cl);
-    const dateFormatted = formatDocumentDate(cl.date || "", docLang);
-
-    const clLabels =
-      docLang === "en"
-        ? {
-            toPrefix: "To:",
-            subjectLabel: "Subject:",
-            subjectText: `Application for ${positionFormatted}`,
-            applicantHeading: "Applicant Information",
-            signoff: "Sincerely,"
-          }
-        : {
-            toPrefix: "Kepada Yth.",
-            subjectLabel: "Perihal:",
-            subjectText: `Lamaran Posisi ${positionFormatted}`,
-            applicantHeading: "Data Pelamar",
-            signoff: "Hormat saya,"
-          };
-
-    const activeClTmpl = state?.settings?.coverLetterTemplate || studioUiState.coverLetterTemplate || "formal-standard";
-    previewEl.className = `doc-preview doc-cover-letter template-${activeClTmpl}`;
-    previewEl.innerHTML = `
-      <div class="cl-meta-top">
-        ${dateFormatted ? `<p class="cl-date">${escapeHtml(dateFormatted)}</p>` : ""}
-        <p>${clLabels.toPrefix}<br/><strong>${escapeHtml(recipientFormatted)}</strong></p>
-        ${
-          companyFormatted
-            ? `<p><strong>${escapeHtml(companyFormatted)}</strong>${
-                cl.companyAddress ? `<br/>${escapeHtml(cl.companyAddress)}` : ""
-              }</p>`
-            : ""
-        }
-        ${
-          positionFormatted
-            ? `<p class="cl-subject"><strong>${clLabels.subjectLabel}</strong> ${escapeHtml(clLabels.subjectText)}</p>`
-            : ""
-        }
-      </div>
-      ${
-        senderBiodata.length
-          ? `<div class="cl-applicant-data"><h4>${clLabels.applicantHeading}</h4><ul>${senderBiodata
-              .map((item) => `<li><strong>${escapeHtml(item.label)}:</strong> ${escapeHtml(item.value)}</li>`)
-              .join("")}</ul></div>`
-          : ""
-      }
-      <div class="cl-body">
-        ${bodyParagraphs.map((para) => `<p>${escapeHtml(para).replace(/\n/g, "<br/>")}</p>`).join("")}
-      </div>
-      <div class="cl-signoff">
-        <p>${clLabels.signoff}</p>
-        ${
-          showSignature
-            ? `<div class="cl-signature-box"><img src="${escapeHtml(safeSigUrl)}" alt="Signature" class="cl-signature-img" /></div>`
-            : `<div class="cl-signature-space"></div>`
-        }
-        <p class="cl-signer-name"><strong>${escapeHtml(senderName)}</strong></p>
-      </div>
-    `;
-  }
+  // Resume builder engine, A4 pagination & PDF/DOCX export live in public/resume.js (window.ResumeStudio)
+  // Cover Letter engine, contextual presets/templates & A4 PDF/DOCX export live in public/cover-letter.js (window.CoverLetterStudio)
 
   async function fetchImageBytesForDocx(imgUrl) {
     const safeUrl = sanitizeUrl(imgUrl);
@@ -6077,313 +6810,82 @@
     }
   }
 
-  function exportDocxDocument() {
-    if (!global.docx || !global.saveAs) {
-      showToast("Library docx.js atau FileSaver.js belum termuat (periksa koneksi internet Anda).", true);
-      return;
-    }
+  function convertImageElementToPngBytes(imgEl, maxWidth = 76, maxHeight = 76) {
+    return new Promise((resolve) => {
+      try {
+        const natW = imgEl.naturalWidth || maxWidth;
+        const natH = imgEl.naturalHeight || maxHeight;
+        const scale = Math.min(1, maxWidth / natW, maxHeight / natH);
+        const targetW = Math.max(18, Math.round(natW * scale));
+        const targetH = Math.max(18, Math.round(natH * scale));
 
-    const state = APP().getState();
-    const savedResumeLang =
-      state?.settings?.resumeLang === "en" || state?.settings?.resumeLang === "id"
-        ? state.settings.resumeLang
-        : state?.settings?.documentLang === "en"
-          ? "en"
-          : "id";
-    const docLang =
-      APP().getSourceType() === "url"
-        ? studioUiState.resumeLang || savedResumeLang
-        : savedResumeLang;
-    const bio = state.profile.bio.data || {};
-    const { Document, Packer, Paragraph, TextRun, HeadingLevel } = global.docx;
-
-    const resumeName =
-      (APP().formatDisplayNameForTarget ? APP().formatDisplayNameForTarget("profileResume", state) : "") ||
-      bio.nickName ||
-      "Curriculum Vitae";
-
-    const children = [
-      new Paragraph({
-        text: resumeName,
-        heading: HeadingLevel.HEADING_1,
-        spacing: { after: 100 }
-      })
-    ];
-
-    if (bio.headline) {
-      children.push(
-        new Paragraph({
-          children: [new TextRun({ text: bio.headline, italics: true, color: "1D4ED8" })],
-          spacing: { after: 120 }
-        })
-      );
-    }
-    if (bio.summary) {
-      children.push(new Paragraph({ text: bio.summary, spacing: { after: 180 } }));
-    }
-
-    const addSectionHeading = (title) => {
-      children.push(
-        new Paragraph({
-          text: title,
-          heading: HeadingLevel.HEADING_2,
-          spacing: { before: 200, after: 80 }
-        })
-      );
-    };
-
-    const excludedDocKeys = new Set(["avatar", "fullName", "professionalTitle"]);
-    const biodata = APP().getFilteredBiodata("profileResume", state).filter(
-      (x) => x.value && !excludedDocKeys.has(x.key)
-    );
-    if (biodata.length) {
-      addSectionHeading(docLang === "en" ? "Personal Details" : "Biodata");
-      biodata.forEach((d) => {
-        children.push(
-          new Paragraph({
-            children: [
-              new TextRun({ text: `${d.label}: `, bold: true }),
-              new TextRun({ text: d.value })
-            ],
-            spacing: { after: 40 }
-          })
-        );
-      });
-    }
-
-    const expItems = state.profile.experience?.items || [];
-    if (expItems.length) {
-      addSectionHeading(docLang === "en" ? "Work Experience" : "Experience");
-      expItems.forEach((e) => {
-        const period = [e.startDate, e.isCurrent ? "Present" : e.endDate].filter(Boolean).join(" - ");
-        children.push(
-          new Paragraph({
-            children: [
-              new TextRun({ text: `${e.role || ""} — ${e.company || ""}`, bold: true }),
-              period ? new TextRun({ text: ` (${period})` }) : new TextRun({ text: "" })
-            ],
-            spacing: { before: 60, after: 40 }
-          })
-        );
-        if (e.description) {
-          children.push(new Paragraph({ text: e.description, spacing: { after: 80 } }));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(64, Math.round(targetW * 2));
+        canvas.height = Math.max(64, Math.round(targetH * 2));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(null);
+          return;
         }
-      });
-    }
-
-    const eduItems = state.profile.education?.items || [];
-    if (eduItems.length) {
-      addSectionHeading("Education");
-      eduItems.forEach((ed) => {
-        const isFormal = ed.type !== "informal";
-        const period = [ed.entryYear, ed.graduationYear].filter(Boolean).join(" - ");
-        const deptPart = isFormal && ed.department ? ` — ${ed.department}` : "";
-        const scorePart = isFormal && ed.score ? ` • ${docLang === "en" ? "Score" : "Skor"}: ${ed.score}` : "";
-        children.push(
-          new Paragraph({
-            children: [
-              new TextRun({ text: `${ed.schoolOrCampus || ""}${deptPart}`, bold: true }),
-              new TextRun({ text: `${period ? ` (${period})` : ""}${scorePart}` })
-            ],
-            spacing: { before: 60, after: 40 }
-          })
-        );
-        if (ed.note) children.push(new Paragraph({ text: ed.note, spacing: { after: 80 } }));
-      });
-    }
-
-    const skillItems = state.profile.skill?.items || [];
-    if (skillItems.length) {
-      addSectionHeading("Skills");
-      children.push(
-        new Paragraph({
-          text: skillItems
-            .map((s) => {
-              const pct = parseOptionalPercent(s.percentage);
-              const levelPart = [s.level, pct !== null ? `${pct}/100` : ""].filter(Boolean).join(" • ");
-              return `${s.name || ""}${levelPart ? ` [${levelPart}]` : ""}${s.category ? ` (${s.category})` : ""}`;
-            })
-            .filter(Boolean)
-            .join(" • "),
-          spacing: { after: 100 }
-        })
-      );
-    }
-
-    const extraSections = [
-      ["Achievements", state.profile.achievement?.items || [], (a) => `${a.title || ""} (${[a.issuer, a.year].filter(Boolean).join(", ")}) ${a.description || ""}`],
-      [docLang === "en" ? "Courses & Training" : "Course & Training", state.profile.courseTraining?.items || [], (c) => `${c.title || ""} (${[c.organizer, c.year].filter(Boolean).join(", ")}) ${c.note || ""}`],
-      [docLang === "en" ? "Publications" : "Publication", state.profile.scientificPublication?.items || [], (p) => `${p.title || ""} (${[p.journalOrConference, p.year].filter(Boolean).join(", ")}) ${p.authors ? `— ${p.authors}` : ""} ${p.doiOrUrl || ""}`],
-      [docLang === "en" ? "Books" : "Book", state.profile.book?.items || [], (bk) => `${bk.title || ""}${bk.role ? ` (${bk.role})` : ""} (${[bk.publisher, bk.year].filter(Boolean).join(", ")}) ${bk.isbn ? `ISBN: ${bk.isbn}` : ""} ${bk.description || ""}`],
-      [
-        "Languages",
-        state.profile.language?.items || [],
-        (l) => {
-          const subs = getLanguageSubSkillsList(l);
-          const subText = subs.length ? ` [${subs.map((x) => `${x.label.split(" / ")[0]} ${x.pct}/100`).join(", ")}]` : "";
-          return `${l.language || ""} (${l.proficiency || ""}) ${[l.testName, l.testScore].filter(Boolean).join(": ")}${subText}`;
+        ctx.drawImage(imgEl, 0, 0, canvas.width, canvas.height);
+        if (typeof canvas.toBlob === "function") {
+          canvas.toBlob(
+            async (blob) => {
+              if (!blob) {
+                resolve(null);
+                return;
+              }
+              const buf = await blob.arrayBuffer();
+              resolve({ bytes: new Uint8Array(buf), width: targetW, height: targetH });
+            },
+            "image/png",
+            0.95
+          );
+        } else {
+          const dataUrl = canvas.toDataURL("image/png");
+          const b64 = dataUrl.split(",")[1] || "";
+          const bin = atob(b64);
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
+          resolve({ bytes: arr, width: targetW, height: targetH });
         }
-      ],
-      ["Organizations", state.profile.organization?.items || [], (o) => `${o.organizationName || ""} — ${o.role || ""} (${o.period || ""}) ${o.description || ""}`],
-      ["Projects", state.profile.project?.items || [], (p) => `${p.title || ""} (${p.year || ""}) ${p.description || ""}`],
-      ["Interests", state.profile.interest?.items || [], (i) => `${i.name || ""}${i.note ? ` — ${i.note}` : ""}`],
-      [docLang === "en" ? "Social Links" : "Social Media", state.profile.socialMedia?.items || [], (s) => `${s.platform || ""}: ${s.username || ""} ${s.url || ""}`]
-    ];
-
-    extraSections.forEach(([heading, arr, formatter]) => {
-      if (!Array.isArray(arr) || !arr.length) return;
-      addSectionHeading(heading);
-      arr.forEach((it) => {
-        children.push(new Paragraph({ text: formatter(it).trim(), spacing: { after: 50 } }));
-      });
-    });
-
-    const doc = new Document({
-      sections: [{ properties: {}, children }]
-    });
-
-    Packer.toBlob(doc).then((blob) => {
-      global.saveAs(blob, "profile-resume.docx");
-      showToast("File DOCX Resume diunduh.");
+      } catch (_) {
+        resolve(null);
+      }
     });
   }
 
-  async function exportCoverLetterDocx() {
-    if (!global.docx || !global.saveAs) {
-      showToast("Library docx.js atau FileSaver.js belum termuat (periksa koneksi internet Anda).", true);
-      return;
-    }
+  async function fetchPngImageForDocx(imgUrl, maxWidth = 76, maxHeight = 76) {
+    const safeUrl = sanitizeUrl(imgUrl);
+    if (!safeUrl) return null;
 
-    const state = APP().getState();
-    const savedClLang =
-      state?.settings?.coverLetterLang === "en" || state?.settings?.coverLetterLang === "id"
-        ? state.settings.coverLetterLang
-        : state?.settings?.documentLang === "en"
-          ? "en"
-          : "id";
-    const docLang =
-      APP().getSourceType() === "url"
-        ? studioUiState.coverLetterLang || savedClLang
-        : savedClLang;
-    const cl = getActiveCoverLetterDraft(state);
-    const bio = state.profile.bio.data || {};
-    const senderName =
-      (APP().formatDisplayNameForTarget ? APP().formatDisplayNameForTarget("coverLetter", state) : "") ||
-      (docLang === "en" ? "Applicant Name" : "Nama Pelamar");
-    const senderBiodata = APP().getFilteredBiodata("coverLetter", state).filter((x) => x.value);
-
-    const { Document, Packer, Paragraph, TextRun, ImageRun } = global.docx;
-    const children = [];
-
-    const dateFormatted = formatDocumentDate(cl.date || "", docLang);
-    if (dateFormatted) {
-      children.push(new Paragraph({ text: dateFormatted, spacing: { after: 140 } }));
-    }
-
-    const recipientFormatted = applyPlaceholders(
-      cl.recipient || (docLang === "en" ? "Hiring Manager" : "HRD / Recruiter"),
-      cl
-    );
-    const companyFormatted = applyPlaceholders(cl.company || "", cl);
-    const positionFormatted = applyPlaceholders(cl.position || "", cl);
-
-    children.push(new Paragraph({ text: docLang === "en" ? "To:" : "Kepada Yth." }));
-    children.push(new Paragraph({ children: [new TextRun({ text: recipientFormatted, bold: true })] }));
-
-    if (companyFormatted) {
-      children.push(
-        new Paragraph({
-          children: [
-            new TextRun({ text: companyFormatted, bold: true }),
-            cl.companyAddress ? new TextRun({ text: ` — ${cl.companyAddress}` }) : new TextRun({ text: "" })
-          ]
-        })
-      );
-    }
-
-    if (positionFormatted) {
-      children.push(
-        new Paragraph({
-          children: [
-            new TextRun({ text: docLang === "en" ? "Subject: " : "Perihal: ", bold: true }),
-            new TextRun({
-              text: docLang === "en" ? `Application for ${positionFormatted}` : `Lamaran Posisi ${positionFormatted}`
-            })
-          ],
-          spacing: { before: 100, after: 100 }
-        })
-      );
-    }
-
-    if (senderBiodata.length) {
-      children.push(new Paragraph({ text: "" }));
-      senderBiodata.forEach((d) => {
-        children.push(
-          new Paragraph({
-            children: [
-              new TextRun({ text: `${d.label}: `, bold: true }),
-              new TextRun({ text: d.value })
-            ],
-            spacing: { after: 30 }
-          })
-        );
+    const loadImg = (src, useCors) =>
+      new Promise((resolve) => {
+        const img = new Image();
+        if (useCors) img.crossOrigin = "anonymous";
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
       });
+
+    let imgEl = await loadImg(safeUrl, !safeUrl.startsWith("data:"));
+    if (imgEl) {
+      const converted = await convertImageElementToPngBytes(imgEl, maxWidth, maxHeight);
+      if (converted && converted.bytes && converted.bytes.length) return converted;
     }
 
-    children.push(new Paragraph({ text: "" }));
-
-    const bodyParagraphs = applyPlaceholders(cl.body || "", cl)
-      .split(/\n{2,}/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-
-    bodyParagraphs.forEach((para) => {
-      children.push(new Paragraph({ text: para, spacing: { after: 140 } }));
-    });
-
-    children.push(
-      new Paragraph({
-        text: docLang === "en" ? "Sincerely," : "Hormat saya,",
-        spacing: { before: 140, after: 80 }
-      })
-    );
-
-    let embeddedSig = false;
-    if (cl.includeSignature !== false && bio.signature && ImageRun) {
-      const bytes = await fetchImageBytesForDocx(bio.signature);
-      if (bytes && bytes.length > 0) {
-        try {
-          children.push(
-            new Paragraph({
-              children: [
-                new ImageRun({
-                  data: bytes,
-                  transformation: { width: 140, height: 55 }
-                })
-              ],
-              spacing: { after: 80 }
-            })
-          );
-          embeddedSig = true;
-        } catch (_) {
-          embeddedSig = false;
-        }
-      }
+    const rawBytes = await fetchImageBytesForDocx(safeUrl);
+    if (!rawBytes || !rawBytes.length) return null;
+    try {
+      const blobUrl = URL.createObjectURL(new Blob([rawBytes]));
+      imgEl = await loadImg(blobUrl, false);
+      const converted = imgEl ? await convertImageElementToPngBytes(imgEl, maxWidth, maxHeight) : null;
+      URL.revokeObjectURL(blobUrl);
+      if (converted && converted.bytes && converted.bytes.length) return converted;
+    } catch (_) {
+      // Fallback
     }
-
-    if (!embeddedSig) {
-      children.push(new Paragraph({ text: "" }));
-    }
-
-    children.push(new Paragraph({ children: [new TextRun({ text: senderName, bold: true })] }));
-
-    const doc = new Document({
-      sections: [{ properties: {}, children }]
-    });
-
-    const blob = await Packer.toBlob(doc);
-    global.saveAs(blob, "cover-letter.docx");
-    showToast("File DOCX Cover Letter diunduh.");
+    return { bytes: rawBytes, width: maxWidth, height: maxWidth };
   }
 
   function setActiveStudioTab(tabName) {
@@ -6393,11 +6895,26 @@
       panel.hidden = panel.getAttribute("data-studio-panel") !== tabName;
     });
     closeFloatingStudioPopovers();
-    renderStudioLeftFloatingPanel(APP() ? APP().getState() : null);
+    const state = APP() ? APP().getState() : null;
+    renderStudioLeftFloatingPanel(state);
     renderStudioFloatingTabs();
+    renderStudioStatusBar(state);
+    if (tabName === "resume" && global.ResumeStudio && typeof global.ResumeStudio.onTabActivated === "function") {
+      global.ResumeStudio.onTabActivated(state);
+    } else if (
+      tabName === "cover-letter" &&
+      global.CoverLetterStudio &&
+      typeof global.CoverLetterStudio.onTabActivated === "function"
+    ) {
+      global.CoverLetterStudio.onTabActivated(state);
+    }
+    if (prevTab !== tabName && global.scrollY > 180) {
+      global.scrollTo({ top: 0, behavior: "auto" });
+    }
+    syncStickyStatusBarState();
 
-    if (prevTab !== tabName && hasAnyDirtyForm()) {
-      showToast("Catatan: ada perubahan di form yang belum diklik Simpan.");
+    if (prevTab !== tabName && (hasAnyDirtyForm() || hasAnyUnsavedSettingsEdit())) {
+      showToast("Catatan: ada perubahan yang belum diklik Simpan.");
     }
   }
 
@@ -6478,15 +6995,15 @@
           clearFormDirty(null, true);
           await runAnimatedProcess(
             "bm-process-status",
-            "Memuat snapshot bookmark ke workspace aktif...",
+            "Memuat isi Bookmark ke Workspace Aktif...",
             [applyBmBtn],
             () => {
               const ok = APP().applyBookmark(bmId);
               if (!ok) {
-                return { status: "failed", message: "Bookmark tidak ditemukan." };
+                return { status: "failed", message: "Slot Bookmark tidak ditemukan." };
               }
-              setStudioFeedback("Snapshot bookmark berhasil dimuat ke state aktif.");
-              return { status: "finish", message: "Bookmark berhasil dimuat ke editor aktif." };
+              setStudioFeedback("Isi Bookmark berhasil dimuat ke Workspace Aktif.");
+              return { status: "finish", message: "Slot Bookmark berhasil dimuat ke Workspace Aktif." };
             }
           );
           return;
@@ -6494,14 +7011,14 @@
 
         const replaceBmBtn = e.target.closest("[data-replace-bookmark]");
         if (replaceBmBtn) {
-          if (!ensureLocalEditPermission("menimpa bookmark")) return;
+          if (!ensureLocalEditPermission("menimpa Bookmark")) return;
           const bmId = replaceBmBtn.getAttribute("data-replace-bookmark");
           const inputEl = document.getElementById("bookmark-label-input");
           const customLabel = inputEl ? inputEl.value.trim() : "";
 
           await runAnimatedProcess(
             "bm-process-status",
-            "Menimpa slot bookmark dengan data aktif...",
+            "Menimpa slot Bookmark dengan data Workspace Aktif...",
             [replaceBmBtn],
             () => {
               const committedForms = commitUnsavedFormsBeforeBookmark();
@@ -6509,7 +7026,7 @@
               if (!res || !res.ok) {
                 return {
                   status: "failed",
-                  message: (res && res.error) || "Gagal menimpa slot bookmark."
+                  message: (res && res.error) || "Gagal menimpa slot Bookmark."
                 };
               }
               if (inputEl) inputEl.value = "";
@@ -6517,13 +7034,69 @@
               const committedNote = committedForms.length
                 ? ` (menyertakan perubahan form ${committedForms.join(" & ")})`
                 : "";
-              setStudioFeedback(`Slot bookmark "${res.entry.label}" diperbarui${committedNote}.`);
+              setStudioFeedback(`Slot Bookmark "${res.entry.label}" diperbarui dari Workspace Aktif${committedNote}.`);
               return {
                 status: "finish",
-                message: `Slot bookmark "${res.entry.label}" berhasil ditimpa${committedNote}.`
+                message: `Slot Bookmark "${res.entry.label}" berhasil ditimpa${committedNote}.`
               };
             }
           );
+          return;
+        }
+
+        if (e.target.closest("[data-clear-autobackup]")) {
+          const btnClear = e.target.closest("[data-clear-autobackup]");
+          const ok = await openConfirmDialog({
+            title: "Bersihkan Auto-Backup",
+            message: "Cadangan sementara untuk tombol 'Undo Backup Terakhir' akan dihapus guna mengosongkan kapasitas browser.",
+            confirmLabel: "Ya, Bersihkan",
+            cancelLabel: "Batal",
+            isDanger: true,
+            triggerEl: btnClear
+          });
+          if (!ok) return;
+          APP().clearAutoBackup();
+          renderStorageQuotaMeters();
+          renderStudioStatusBar(APP().getState());
+          showToast("Auto-backup sementara dibersihkan.");
+          return;
+        }
+
+        const renameBmBtn = e.target.closest("[data-rename-bookmark]");
+        if (renameBmBtn) {
+          const bmId = renameBmBtn.getAttribute("data-rename-bookmark");
+          studioUiState.renamingBookmarkId = bmId;
+          renderStudioBookmarksList();
+          const renameInput = document.querySelector(`[data-rename-input="${bmId}"]`);
+          if (renameInput && typeof renameInput.focus === "function") {
+            renameInput.focus();
+            renameInput.select();
+          }
+          return;
+        }
+
+        const cancelRenameBtn = e.target.closest("[data-cancel-rename-bookmark]");
+        if (cancelRenameBtn) {
+          studioUiState.renamingBookmarkId = null;
+          renderStudioBookmarksList();
+          return;
+        }
+
+        const saveRenameBtn = e.target.closest("[data-save-rename-bookmark]");
+        if (saveRenameBtn) {
+          const bmId = saveRenameBtn.getAttribute("data-save-rename-bookmark");
+          const renameInput = document.querySelector(`[data-rename-input="${bmId}"]`);
+          const nextLabel = renameInput ? renameInput.value : "";
+          const res = APP().renameBookmark(bmId, nextLabel);
+          if (!res || !res.ok) {
+            setProcessStatus("bm-process-status", "failed", (res && res.error) || "Gagal mengubah nama Bookmark.");
+            return;
+          }
+          studioUiState.renamingBookmarkId = null;
+          renderStudioBookmarksList();
+          renderStudioStatusBar(APP().getState());
+          setProcessStatus("bm-process-status", "finish", `Nama Bookmark diubah menjadi "${res.entry.label}".`);
+          setStudioFeedback(`Nama Bookmark diperbarui menjadi "${res.entry.label}".`);
           return;
         }
 
@@ -6532,8 +7105,8 @@
           const bmId = delBmBtn.getAttribute("data-delete-bookmark");
           const bmEntry = (APP().getBookmarks() || []).find((b) => b.id === bmId);
           const ok = await openConfirmDialog({
-            title: "Hapus Bookmark / Snapshot",
-            message: "Snapshot profil ini akan dihapus permanen dari penyimpanan lokal browser.",
+            title: "Hapus Slot Bookmark",
+            message: "Slot Bookmark ini akan dihapus dari browser. Data yang sedang aktif di Workspace Aktif tetap dipertahankan.",
             targetLabel: bmEntry ? bmEntry.label : "",
             confirmLabel: "Ya, Hapus Bookmark",
             cancelLabel: "Batal",
@@ -6541,10 +7114,14 @@
             triggerEl: delBmBtn
           });
           if (!ok) return;
+          if (studioUiState.renamingBookmarkId === bmId) {
+            studioUiState.renamingBookmarkId = null;
+          }
           APP().deleteBookmark(bmId);
+          renderStudioStatusBar(APP().getState());
           renderStudioBookmarksList();
-          setProcessStatus("bm-process-status", "finish", "Bookmark dihapus dari penyimpanan lokal.");
-          setStudioFeedback("Bookmark dihapus dari penyimpanan lokal.");
+          setProcessStatus("bm-process-status", "finish", "Slot Bookmark dihapus. Workspace Aktif tetap aman di browser.");
+          setStudioFeedback("Slot Bookmark dihapus dari browser.");
           return;
         }
 
@@ -6556,18 +7133,73 @@
 
           await runAnimatedProcess(
             "backup-process-status",
-            `Mengekspor file ${filename}...`,
+            `Membuat file Backup ${filename}...`,
             [btnExport],
             () => {
               const res = APP().exportTxt(APP().getState(), filename, { publicOnly });
               if (!res || !res.ok) {
-                return { status: "failed", message: `Gagal mengekspor ${filename}.` };
+                return { status: "failed", message: `Gagal membuat Backup ${filename}.` };
               }
               const desc = publicOnly
-                ? `File publik ${filename} berhasil di-export (siap upload GitHub Pages).`
-                : `File backup lengkap ${filename} berhasil di-export.`;
+                ? `Backup Publik ${filename} berhasil diunduh (siap unggah ke server/GitHub).`
+                : `Backup Lengkap Pribadi ${filename} berhasil diunduh.`;
               setStudioFeedback(desc);
               return { status: "finish", message: desc };
+            }
+          );
+          return;
+        }
+
+        if (e.target.closest("#btn-cancel-import-txt")) {
+          studioUiState.pendingImport = null;
+          const importInput = document.getElementById("input-import-txt");
+          if (importInput) importInput.value = "";
+          renderImportPreviewCard();
+          setProcessStatus("backup-process-status", null);
+          return;
+        }
+
+        if (e.target.closest("#btn-confirm-import-txt")) {
+          const pending = studioUiState.pendingImport;
+          if (!pending) return;
+          const btnConfirm = document.getElementById("btn-confirm-import-txt");
+          const bmCheck = document.getElementById("import-save-bookmark-check");
+          const saveAsBookmark = bmCheck ? bmCheck.checked && !bmCheck.disabled : false;
+
+          await runAnimatedProcess(
+            "backup-process-status",
+            `Melakukan Restore ${pending.fileName} ke Workspace Aktif...`,
+            [btnConfirm],
+            () => {
+              studioUiState.editingItemId = null;
+              studioUiState.coverLetterDraft = null;
+              studioUiState.forceEditorRender = true;
+              clearFormDirty(null, true);
+
+              const result = APP().commitImportedProfileState(pending.parsedState, pending.fileName, {
+                saveAsBookmark
+              });
+              studioUiState.pendingImport = null;
+              const importInput = document.getElementById("input-import-txt");
+              if (importInput) importInput.value = "";
+              renderImportPreviewCard();
+              renderStudioBookmarksList();
+              renderStorageQuotaMeters();
+              refreshLiveShareLink(result.state);
+
+              if (result.bookmarkResult && result.bookmarkResult.ok) {
+                const msg = `File ${pending.fileName} di-Restore ke Workspace Aktif dan ditambahkan ke Bookmark Profil.`;
+                setStudioFeedback(msg);
+                return { status: "finish", message: msg };
+              }
+              if (result.bookmarkResult && result.bookmarkResult.code === "MAX_BOOKMARKS") {
+                const msg = `File ${pending.fileName} di-Restore ke Workspace Aktif, tetapi slot Bookmark Profil penuh (${APP().MAX_BOOKMARKS}/${APP().MAX_BOOKMARKS}).`;
+                setStudioFeedback(`Restore dari ${pending.fileName} selesai (slot Bookmark penuh).`);
+                return { status: "warning", message: msg };
+              }
+              const msg = `File ${pending.fileName} berhasil di-Restore ke Workspace Aktif.`;
+              setStudioFeedback(msg);
+              return { status: "finish", message: msg };
             }
           );
           return;
@@ -6597,6 +7229,31 @@
           }
         }
       });
+
+      if (modalEl === bmModal) {
+        modalEl.addEventListener("keydown", (e) => {
+          const renameInput = e.target && e.target.closest && e.target.closest(".bookmark-rename-input");
+          if (!renameInput) return;
+          const bmId = renameInput.getAttribute("data-rename-input");
+          if (e.key === "Enter") {
+            e.preventDefault();
+            const res = APP().renameBookmark(bmId, renameInput.value);
+            if (!res || !res.ok) {
+              setProcessStatus("bm-process-status", "failed", (res && res.error) || "Gagal mengubah nama bookmark.");
+              return;
+            }
+            studioUiState.renamingBookmarkId = null;
+            renderStudioBookmarksList();
+            renderStudioStatusBar(APP().getState());
+            setProcessStatus("bm-process-status", "finish", `Nama bookmark diubah menjadi "${res.entry.label}".`);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            studioUiState.renamingBookmarkId = null;
+            renderStudioBookmarksList();
+          }
+        });
+      }
     });
 
     if (itemModal && !itemModal.dataset.bound) {
@@ -6858,9 +7515,14 @@
     if (backupModal && !backupModal.dataset.changeBound) {
       backupModal.dataset.changeBound = "1";
       backupModal.addEventListener("change", async (e) => {
-        if (e.target && (e.target.id === "export-privacy-mode" || e.target.id === "share-strip-base64")) {
+        if (e.target && e.target.id === "export-privacy-mode") {
+          renderExportPrivacyHint(APP().getState());
+          return;
+        }
+
+        if (e.target && (e.target.id === "share-privacy-mode" || e.target.id === "share-strip-base64")) {
           const curState = APP().getState();
-          renderPrivacyHint(curState);
+          renderSharePrivacyHint(curState);
           refreshLiveShareLink(curState);
           return;
         }
@@ -6868,37 +7530,24 @@
         if (e.target && e.target.id === "input-import-txt") {
           const file = e.target.files && e.target.files[0];
           if (!file) return;
-          const lblImport = document.getElementById("lbl-import-txt");
 
-          await runAnimatedProcess(
-            "backup-process-status",
-            `Mengimpor ${file.name} ke lokal & Bookmark...`,
-            [lblImport],
-            async () => {
-              studioUiState.editingItemId = null;
-              studioUiState.coverLetterDraft = null;
-              studioUiState.forceEditorRender = true;
-              clearFormDirty(null, true);
-              const result = await APP().importTxt(file, { saveAsBookmark: true });
-              renderStudioBookmarksList();
-              refreshLiveShareLink(result.state);
-
-              if (result.bookmarkResult && result.bookmarkResult.ok) {
-                const msg = `File ${file.name} berhasil di-import ke penyimpanan lokal dan otomatis disimpan ke Bookmark.`;
-                setStudioFeedback(msg);
-                return { status: "finish", message: msg };
-              }
-              if (result.bookmarkResult && result.bookmarkResult.code === "MAX_BOOKMARKS") {
-                const msg = `File ${file.name} berhasil di-import ke lokal, tetapi belum masuk Bookmark karena slot sudah penuh (${APP().MAX_BOOKMARKS}/${APP().MAX_BOOKMARKS}). Hapus/timpa salah satu slot di modal Bookmark.`;
-                setStudioFeedback(`Data di-import dari ${file.name} (slot bookmark penuh).`);
-                return { status: "warning", message: msg };
-              }
-              const msg = `Data berhasil di-import dari ${file.name}.`;
-              setStudioFeedback(msg);
-              return { status: "finish", message: msg };
-            }
-          );
-          e.target.value = "";
+          setProcessStatus("backup-process-status", "processing", `Memeriksa isi file ${file.name}...`);
+          try {
+            const inspected = await APP().inspectTxtFile(file);
+            studioUiState.pendingImport = inspected;
+            renderImportPreviewCard();
+            setProcessStatus(
+              "backup-process-status",
+              "finish",
+              `File ${file.name} siap. Periksa pratinjau di atas lalu klik "Konfirmasi & Restore ke Workspace Aktif".`
+            );
+          } catch (err) {
+            studioUiState.pendingImport = null;
+            renderImportPreviewCard();
+            setProcessStatus("backup-process-status", "failed", err.message || "Gagal membaca file .txt.");
+          } finally {
+            e.target.value = "";
+          }
         }
       });
     }
@@ -6953,6 +7602,11 @@
 
         if (e.key === "Escape") {
           e.stopImmediatePropagation();
+          if (studioUiState.activeModal === "bookmark" && studioUiState.renamingBookmarkId) {
+            studioUiState.renamingBookmarkId = null;
+            renderStudioBookmarksList();
+            return;
+          }
           closeStudioModal(true);
           return;
         }
@@ -7005,6 +7659,27 @@
             global.setTimeout(() => {
               targetEl.classList.remove("is-jump-highlight");
             }, 1200);
+          }
+          return;
+        }
+
+        const resumeBtn = e.target.closest("[data-resume-nav-section]");
+        if (resumeBtn) {
+          const secKey = resumeBtn.getAttribute("data-resume-nav-section");
+          const currentState = APP() ? APP().getState() : null;
+          const sections = getStudioResumeSections(currentState);
+          const secMeta = sections.find((s) => s.key === secKey) || sections[0];
+          closeFloatingStudioPopovers();
+          if (secMeta) {
+            syncResumeNavHighlight(secMeta.key, currentState);
+            const targetEl = secMeta.targetSelector ? document.querySelector(secMeta.targetSelector) : null;
+            if (targetEl) {
+              targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+              targetEl.classList.add("is-jump-highlight");
+              global.setTimeout(() => {
+                targetEl.classList.remove("is-jump-highlight");
+              }, 1200);
+            }
           }
           return;
         }
@@ -7071,12 +7746,6 @@
       });
 
       let settingsScrollRaf = null;
-      const syncStickyStatusBarState = () => {
-        const statusBarEl = document.getElementById("studio-status-bar");
-        if (!statusBarEl) return;
-        const rect = statusBarEl.getBoundingClientRect();
-        statusBarEl.classList.toggle("is-stuck", rect.top <= 72 && global.scrollY > 12);
-      };
       syncStickyStatusBarState();
 
       global.addEventListener(
@@ -7086,19 +7755,26 @@
           settingsScrollRaf = global.requestAnimationFrame(() => {
             settingsScrollRaf = null;
             syncStickyStatusBarState();
-            if (studioUiState.activeTab !== "settings") return;
             const thresholdY = 195;
-            let currentKey = STUDIO_SETTINGS_SECTIONS[0].key;
-            for (const sec of STUDIO_SETTINGS_SECTIONS) {
-              const el = document.getElementById(sec.targetId);
-              if (!el) continue;
-              const rect = el.getBoundingClientRect();
-              if (rect.top <= thresholdY) {
-                currentKey = sec.key;
+
+            if (studioUiState.activeTab === "settings") {
+              let currentKey = STUDIO_SETTINGS_SECTIONS[0].key;
+              for (const sec of STUDIO_SETTINGS_SECTIONS) {
+                const el = document.getElementById(sec.targetId);
+                if (!el) continue;
+                const rect = el.getBoundingClientRect();
+                if (rect.top <= thresholdY) {
+                  currentKey = sec.key;
+                }
               }
+              if (currentKey !== studioUiState.activeSettingsSection) {
+                syncSettingsNavHighlight(currentKey);
+              }
+              return;
             }
-            if (currentKey !== studioUiState.activeSettingsSection) {
-              syncSettingsNavHighlight(currentKey);
+
+            if (studioUiState.activeTab === "resume" || studioUiState.activeTab === "cover-letter") {
+              return;
             }
           });
         },
@@ -7275,42 +7951,6 @@
         return;
       }
 
-      const tokenBtn = e.target.closest("[data-cl-token]");
-      if (tokenBtn) {
-        const token = tokenBtn.getAttribute("data-cl-token");
-        const bodyEl = document.querySelector('#cover-letter-form textarea[name="body"]');
-        insertTextAtCursor(bodyEl, token);
-        syncCoverLetterDraftFromForm();
-        renderCoverLetterFormAndPreview(APP().getState(), true);
-        evaluateFormDirty("coverLetter");
-        return;
-      }
-
-      const presetBtn = e.target.closest("[data-cl-preset]");
-      if (presetBtn) {
-        const presetType = presetBtn.getAttribute("data-cl-preset");
-        const bodyEl = document.querySelector('#cover-letter-form textarea[name="body"]');
-        if (bodyEl) {
-          const idPreset =
-            "Dengan hormat,\n\nMelalui surat ini, saya bermaksud mengajukan lamaran pekerjaan untuk posisi {{position}} di {{company}}. Dengan latar belakang pendidikan dan pengalaman yang relevan, saya yakin dapat memberikan kontribusi terbaik bagi tim.\n\nSebagai bahan pertimbangan, saya lampirkan resume dan portofolio saya. Besar harapan saya untuk dapat berdiskusi lebih lanjut dalam sesi wawancara.\n\nAtas perhatian Bapak/Ibu {{recipient}}, saya ucapkan terima kasih.";
-          const enPreset =
-            "Dear {{recipient}},\n\nI am writing to express my strong interest in the {{position}} role at {{company}}. With my relevant background and hands-on experience, I am confident in my ability to deliver meaningful impact for your team.\n\nEnclosed is my resume highlighting my key achievements and projects. I would welcome the opportunity to discuss how my skills align with {{company}}'s goals.\n\nThank you for your time and consideration.";
-          bodyEl.value = presetType === "en-pro" ? enPreset : idPreset;
-          syncCoverLetterDraftFromForm();
-          renderCoverLetterFormAndPreview(APP().getState(), true);
-          evaluateFormDirty("coverLetter");
-          showToast("Preset isi surat diterapkan ke editor.");
-        }
-        return;
-      }
-
-      if (e.target.closest("#btn-cl-toggle-preview")) {
-        syncCoverLetterDraftFromForm();
-        studioUiState.mobileClPreview = !studioUiState.mobileClPreview;
-        renderCoverLetterFormAndPreview(APP().getState(), true);
-        return;
-      }
-
       if (e.target.closest("#btn-undo-autobackup")) {
         studioUiState.coverLetterDraft = null;
         studioUiState.forceEditorRender = true;
@@ -7337,6 +7977,7 @@
         studioUiState.editingItemId = null;
         studioUiState.itemFilterQuery = "";
         studioUiState.coverLetterDraft = null;
+        studioUiState.itemsPerPageEditMode = false;
         studioUiState.themeEditMode = false;
         studioUiState.themeDraft = null;
         studioUiState.privacyEditMode = false;
@@ -7448,6 +8089,40 @@
         return;
       }
 
+      // Edit & Save Jumlah Item per Halaman
+      if (e.target.closest("#btn-edit-items")) {
+        if (!ensureLocalEditPermission("mengedit jumlah item")) return;
+        studioUiState.itemsPerPageEditMode = true;
+        studioUiState.itemsPerPageDraft = APP().getItemsPerPage(APP().getState());
+        renderStudioSettingsTable(APP().getState());
+        refreshIcons(document.getElementById("settings-sec-items"));
+        const inp = document.getElementById("studio-items-per-page");
+        if (inp) inp.focus();
+        return;
+      }
+
+      if (e.target.closest("#btn-cancel-items")) {
+        studioUiState.itemsPerPageEditMode = false;
+        studioUiState.itemsPerPageDraft = APP().getItemsPerPage(APP().getState());
+        renderStudioSettingsTable(APP().getState());
+        refreshIcons(document.getElementById("settings-sec-items"));
+        showToast("Perubahan jumlah item dibatalkan.");
+        return;
+      }
+
+      if (e.target.closest("#btn-save-items")) {
+        if (!ensureLocalEditPermission("menyimpan jumlah item")) return;
+        const inp = document.getElementById("studio-items-per-page");
+        const rawVal = inp ? inp.value : studioUiState.itemsPerPageDraft;
+        const nextVal = clampItemsPerPageDraft(rawVal, APP().getItemsPerPage(APP().getState()));
+        studioUiState.itemsPerPageEditMode = false;
+        studioUiState.itemsPerPageDraft = nextVal;
+        APP().updateItemsPerPage(nextVal);
+        setStudioFeedback(`Jumlah item per halaman disimpan (${nextVal} item).`);
+        showToast("Pengaturan jumlah item disimpan.");
+        return;
+      }
+
       // Edit & Save Privasi Mesin Pencari
       if (e.target.closest("#btn-edit-privacy")) {
         if (!ensureLocalEditPermission("mengedit privasi mesin pencari")) return;
@@ -7474,6 +8149,20 @@
         APP().updateOwnerSettings({ noindex: val });
         setStudioFeedback("Pengaturan privasi mesin pencari disimpan.");
         showToast("Pengaturan privasi disimpan.");
+        return;
+      }
+
+      if (e.target.closest("#btn-cl-open-visibility")) {
+        setActiveStudioTab("settings");
+        syncSettingsNavHighlight("visibility");
+        const visCard = document.getElementById("studio-visibility-card");
+        if (visCard) {
+          visCard.scrollIntoView({ behavior: "smooth", block: "start" });
+          visCard.classList.add("is-jump-highlight");
+          global.setTimeout(() => {
+            visCard.classList.remove("is-jump-highlight");
+          }, 1200);
+        }
         return;
       }
 
@@ -7630,13 +8319,18 @@
         return;
       }
 
+      if (e.target && e.target.id === "studio-items-per-page") {
+        if (!studioUiState.itemsPerPageEditMode) return;
+        const nextDraft = clampItemsPerPageDraft(e.target.value, studioUiState.itemsPerPageDraft);
+        studioUiState.itemsPerPageDraft = nextDraft;
+        const pill = document.getElementById("studio-items-status-pill");
+        if (pill) pill.textContent = `${nextDraft} Item / Halaman`;
+        return;
+      }
+
       if (e.target && e.target.closest("#cover-letter-form")) {
         syncCoverLetterDraftFromForm();
         evaluateFormDirty("coverLetter");
-        if (clDebounceTimer) clearTimeout(clDebounceTimer);
-        clDebounceTimer = setTimeout(() => {
-          renderCoverLetterFormAndPreview(APP().getState(), true);
-        }, 100);
       }
     });
 
@@ -7693,9 +8387,15 @@
       }
 
       if (e.target && e.target.id === "studio-items-per-page") {
-        if (!ensureLocalEditPermission("mengubah pagination")) return;
-        APP().updateItemsPerPage(e.target.value);
-        setStudioFeedback("Jumlah item per halaman diperbarui.");
+        if (!studioUiState.itemsPerPageEditMode) {
+          e.target.value = APP().getItemsPerPage(APP().getState());
+          return;
+        }
+        const clamped = clampItemsPerPageDraft(e.target.value, studioUiState.itemsPerPageDraft);
+        studioUiState.itemsPerPageDraft = clamped;
+        e.target.value = String(clamped);
+        const pill = document.getElementById("studio-items-status-pill");
+        if (pill) pill.textContent = `${clamped} Item / Halaman`;
         return;
       }
 
@@ -7800,58 +8500,8 @@
         });
       }
 
-      if (e.target && e.target.id === "resume-lang-select") {
-        const nextLang = e.target.value === "en" ? "en" : "id";
-        studioUiState.resumeLang = nextLang;
-        if (APP().getSourceType() !== "url") {
-          APP().updateOwnerSettings({ resumeLang: nextLang });
-          setStudioFeedback(`Bahasa Resume diubah ke ${nextLang === "en" ? "English" : "Bahasa Indonesia"}.`);
-        } else {
-          renderResumePreview(APP().getState());
-        }
-        return;
-      }
-
-      if (e.target && e.target.id === "cover-letter-lang-select") {
-        const nextLang = e.target.value === "en" ? "en" : "id";
-        studioUiState.coverLetterLang = nextLang;
-        if (APP().getSourceType() !== "url") {
-          APP().updateOwnerSettings({ coverLetterLang: nextLang });
-          setStudioFeedback(`Bahasa Cover Letter diubah ke ${nextLang === "en" ? "English" : "Bahasa Indonesia"}.`);
-        } else {
-          renderCoverLetterFormAndPreview(APP().getState(), true);
-        }
-        return;
-      }
-
-      if (e.target && e.target.id === "resume-template-select") {
-        studioUiState.resumeTemplate = e.target.value;
-        if (APP().getSourceType() !== "url") {
-          APP().updateOwnerSettings({ resumeTemplate: e.target.value });
-        } else {
-          renderResumePreview(APP().getState());
-        }
-        return;
-      }
-
-      if (e.target && e.target.id === "cover-letter-template-select") {
-        studioUiState.coverLetterTemplate = e.target.value;
-        if (APP().getSourceType() !== "url") {
-          APP().updateOwnerSettings({ coverLetterTemplate: e.target.value });
-        } else {
-          renderCoverLetterFormAndPreview(APP().getState(), true);
-        }
-        return;
-      }
-
       if (e.target && e.target.id === "export-privacy-mode") {
-        renderPrivacyHint(APP().getState());
-      }
-
-      if (e.target && e.target.closest("#cover-letter-form")) {
-        syncCoverLetterDraftFromForm();
-        evaluateFormDirty("coverLetter");
-        renderCoverLetterFormAndPreview(APP().getState(), true);
+        renderExportPrivacyHint(APP().getState());
       }
     });
 
@@ -7874,32 +8524,18 @@
         const clPayload = extractCoverLetterPayloadFromForm(e.target);
         studioUiState.coverLetterDraft = null;
         clearFormDirty("coverLetter", true);
+        if (
+          global.CoverLetterStudio &&
+          typeof global.CoverLetterStudio.clearPendingLangPrompt === "function"
+        ) {
+          global.CoverLetterStudio.clearPendingLangPrompt();
+        }
         APP().updateCoverLetter(clPayload);
         captureFormBaseline("coverLetter");
         setStudioFeedback("Cover Letter tersimpan di ruang kerja aktif browser.");
         showToast("Cover Letter berhasil disimpan.");
       }
     });
-
-    const btnPrint = document.getElementById("btn-print-pdf");
-    if (btnPrint) {
-      btnPrint.addEventListener("click", triggerPrintDialog);
-    }
-
-    const btnPrintCl = document.getElementById("btn-print-cl-pdf");
-    if (btnPrintCl) {
-      btnPrintCl.addEventListener("click", triggerPrintDialog);
-    }
-
-    const btnDocx = document.getElementById("btn-export-docx");
-    if (btnDocx) {
-      btnDocx.addEventListener("click", exportDocxDocument);
-    }
-
-    const btnClDocx = document.getElementById("btn-export-cl-docx");
-    if (btnClDocx) {
-      btnClDocx.addEventListener("click", exportCoverLetterDocx);
-    }
   }
 
   function renderStudioPage(state) {
@@ -7914,10 +8550,72 @@
     renderStudioBookmarksList();
     renderPrivacyHint(state);
     refreshLiveShareLink(state);
-    renderResumePreview(state);
-    renderCoverLetterFormAndPreview(state, true);
+    if (global.ResumeStudio && typeof global.ResumeStudio.renderIfActive === "function") {
+      global.ResumeStudio.renderIfActive(state);
+    }
+    if (global.CoverLetterStudio && typeof global.CoverLetterStudio.renderIfActive === "function") {
+      global.CoverLetterStudio.renderIfActive(state);
+    }
     refreshIcons(document);
   }
+
+  global.StudioShared = {
+    APP,
+    escapeHtml,
+    sanitizeUrl,
+    refreshIcons,
+    iconTag,
+    showToast,
+    delayMs,
+    parseOptionalPercent,
+    getLanguageSubSkillsList,
+    getAvailablePrintFonts,
+    resolveValidPrintFontId,
+    getPrintFontStack,
+    getPrintFontLabel,
+    formatDocumentDate,
+    applyPlaceholders,
+    insertTextAtCursor,
+    evaluateFormDirty,
+    captureFormBaseline,
+    setStudioFeedback,
+    getFocusableElements,
+    triggerPrintDialog,
+    fetchPngImageForDocx,
+    ensureScriptLoaded,
+    ensurePdfExportLibs,
+    ensureDocxExportLibs,
+    clampItemsPerPageDraft,
+    renderStudioStatusBar,
+    renderStudioLeftFloatingPanel,
+    getActiveTab: () => studioUiState.activeTab,
+    getUiResumeLang: () => studioUiState.resumeLang,
+    setUiResumeLang: (lang) => {
+      studioUiState.resumeLang = lang;
+    },
+    getUiResumeTemplate: () => studioUiState.resumeTemplate,
+    setUiResumeTemplate: (tmpl) => {
+      studioUiState.resumeTemplate = tmpl;
+    },
+    getUiCoverLetterLang: () => studioUiState.coverLetterLang,
+    setUiCoverLetterLang: (lang) => {
+      studioUiState.coverLetterLang = lang;
+    },
+    getUiCoverLetterTemplate: () => studioUiState.coverLetterTemplate,
+    setUiCoverLetterTemplate: (tmpl) => {
+      studioUiState.coverLetterTemplate = tmpl;
+    },
+    isCoverLetterDirty: () => Boolean(studioUiState.dirty.coverLetter),
+    getCoverLetterDraft: () => studioUiState.coverLetterDraft,
+    setCoverLetterDraft: (d) => {
+      studioUiState.coverLetterDraft = d;
+    },
+    syncCoverLetterDraftFromForm,
+    getMobileClPreview: () => Boolean(studioUiState.mobileClPreview),
+    setMobileClPreview: (v) => {
+      studioUiState.mobileClPreview = Boolean(v);
+    }
+  };
 
   // =========================================================================
   // INITIALIZATION
@@ -7960,7 +8658,7 @@
 
   document.addEventListener("DOMContentLoaded", async () => {
     if (!APP()) {
-      console.error("[ScriptUI] ProfileApp (app.js) tidak ditemukan.");
+      console.error("[ScriptUI] ProfileApp (app.js) was not found.");
       return;
     }
 

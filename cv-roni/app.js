@@ -19,6 +19,7 @@
   const DEFAULT_VERSION_URL = "./waktunya.txt";
   const DEFAULT_ITEMS_PER_PAGE = 7;
   const MAX_BOOKMARKS = 7;
+  const MAX_RESUME_PRESETS = 8;
   const MAX_URL_LENGTH_WARN = 2000;
 
   const SECTION_META = {
@@ -254,6 +255,91 @@
     };
   }
 
+  function sanitizeResumePresetConfig(rawCfg) {
+    if (!rawCfg || typeof rawCfg !== "object" || Array.isArray(rawCfg)) return null;
+    const out = {};
+    if (Array.isArray(rawCfg.sectionOrder)) {
+      out.sectionOrder = rawCfg.sectionOrder.map((k) => String(k || "").trim()).filter(Boolean).slice(0, 24);
+    }
+    if (rawCfg.enabledSections && typeof rawCfg.enabledSections === "object" && !Array.isArray(rawCfg.enabledSections)) {
+      const enabled = {};
+      Object.entries(rawCfg.enabledSections).forEach(([k, v]) => {
+        if (typeof v === "boolean") enabled[String(k).slice(0, 40)] = v;
+      });
+      out.enabledSections = enabled;
+    }
+    if (rawCfg.itemOrderBySection && typeof rawCfg.itemOrderBySection === "object" && !Array.isArray(rawCfg.itemOrderBySection)) {
+      const orderMap = {};
+      Object.entries(rawCfg.itemOrderBySection).forEach(([sec, ids]) => {
+        if (Array.isArray(ids)) {
+          orderMap[String(sec).slice(0, 40)] = ids.map((id) => String(id || "").slice(0, 80)).filter(Boolean);
+        }
+      });
+      out.itemOrderBySection = orderMap;
+    }
+    if (rawCfg.hiddenItemsBySection && typeof rawCfg.hiddenItemsBySection === "object" && !Array.isArray(rawCfg.hiddenItemsBySection)) {
+      const hiddenMap = {};
+      Object.entries(rawCfg.hiddenItemsBySection).forEach(([sec, mp]) => {
+        if (mp && typeof mp === "object" && !Array.isArray(mp)) {
+          const clean = {};
+          Object.entries(mp).forEach(([id, flag]) => {
+            if (flag) clean[String(id).slice(0, 80)] = true;
+          });
+          if (Object.keys(clean).length) hiddenMap[String(sec).slice(0, 40)] = clean;
+        }
+      });
+      out.hiddenItemsBySection = hiddenMap;
+    }
+    if (rawCfg.pageBreakBefore && typeof rawCfg.pageBreakBefore === "object" && !Array.isArray(rawCfg.pageBreakBefore)) {
+      const breaks = {};
+      Object.entries(rawCfg.pageBreakBefore).forEach(([k, v]) => {
+        if (v) breaks[String(k).slice(0, 40)] = true;
+      });
+      out.pageBreakBefore = breaks;
+    }
+    if (rawCfg.breakMode === "custom" || rawCfg.breakMode === "auto") {
+      out.breakMode = rawCfg.breakMode;
+    }
+    ["fonts", "fontSizes", "photo", "page", "design", "qr"].forEach((groupKey) => {
+      const val = rawCfg[groupKey];
+      if (val && typeof val === "object" && !Array.isArray(val)) {
+        const cleanObj = {};
+        Object.entries(val).forEach(([k, v]) => {
+          if (typeof v === "string") {
+            const s = v.trim();
+            if (!isBase64DataUrl(s)) cleanObj[String(k).slice(0, 32)] = s.slice(0, 180);
+          } else if (typeof v === "number" || typeof v === "boolean") {
+            cleanObj[String(k).slice(0, 32)] = v;
+          }
+        });
+        out[groupKey] = cleanObj;
+      }
+    });
+    return out;
+  }
+
+  function normalizeResumePresets(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    const seenIds = new Set();
+    const out = [];
+    for (let i = 0; i < rawList.length && out.length < MAX_RESUME_PRESETS; i += 1) {
+      const item = rawList[i];
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const id = String(item.id || "").trim().slice(0, 48);
+      const name = String(item.name || "").trim().slice(0, 48);
+      const cleanConfig = sanitizeResumePresetConfig(item.config);
+      if (!id || !name || !cleanConfig || seenIds.has(id)) continue;
+      seenIds.add(id);
+      out.push({
+        id,
+        name,
+        savedAt: String(item.savedAt || "").slice(0, 40),
+        config: cleanConfig
+      });
+    }
+    return out;
+  }
+
   function normalizeSourceOrigin(rawOrigin) {
     if (!rawOrigin || typeof rawOrigin !== "object") {
       return {
@@ -364,11 +450,16 @@
         socialMedia: { icon: SECTION_META.socialMedia.icon, items: [] }
       },
       coverLetter: {
+        purpose: "work",
+        experienceLevel: "experienced",
         recipient: "",
         company: "",
         companyAddress: "",
         position: "",
+        letterCity: "",
         date: new Date().toISOString().slice(0, 10),
+        attachment: "1 (satu) berkas",
+        includeBiodataBlock: true,
         includeSignature: true,
         body: ""
       }
@@ -395,9 +486,11 @@
 
   function computeProfileContentHash(stateObj) {
     const normalized = normalizeState(stateObj);
+    const settingsForHash = { ...normalized.settings };
+    delete settingsForHash.resumePresets;
     return computeStringHash(
       JSON.stringify({
-        settings: normalized.settings,
+        settings: settingsForHash,
         profile: normalized.profile,
         coverLetter: normalized.coverLetter
       })
@@ -429,7 +522,7 @@
     }
 
     if (/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(compactProtocolCheck)) {
-      return compactProtocolCheck;
+      return raw.replace(/\s+/g, "");
     }
 
     if (raw.startsWith("//")) {
@@ -562,11 +655,21 @@
     )
       ? migrated.settings.resumeTemplate
       : "clean-modern";
-    const validClTpl = ["formal-standard", "modern-clean"].includes(
-      migrated.settings?.coverLetterTemplate
-    )
-      ? migrated.settings.coverLetterTemplate
-      : "formal-standard";
+    const isRegisteredClTmpl =
+      typeof global.CoverLetterStudio?.hasTemplate === "function" &&
+      global.CoverLetterStudio.hasTemplate(migrated.settings?.coverLetterTemplate);
+    const validClTpl =
+      ["formal-standard", "modern-clean", "academic-classic", "executive-minimal"].includes(
+        migrated.settings?.coverLetterTemplate
+      ) || isRegisteredClTmpl
+        ? migrated.settings.coverLetterTemplate
+        : "formal-standard";
+
+    const rawCoverLetter =
+      migrated.coverLetter && typeof migrated.coverLetter === "object" ? migrated.coverLetter : {};
+    const clPurpose = rawCoverLetter.purpose === "academic" ? "academic" : "work";
+    const clExperience =
+      rawCoverLetter.experienceLevel === "fresh-graduate" ? "fresh-graduate" : "experienced";
 
     const merged = {
       meta: {
@@ -586,14 +689,21 @@
         resumeTemplate: validResumeTpl,
         coverLetterTemplate: validClTpl,
         theme: normalizeTheme(migrated.settings?.theme),
-        biodataVisibility: []
+        biodataVisibility: [],
+        resumePresets: normalizeResumePresets(migrated.settings?.resumePresets)
       },
       profile: {},
       coverLetter: {
         ...base.coverLetter,
-        ...(migrated.coverLetter && typeof migrated.coverLetter === "object"
-          ? migrated.coverLetter
-          : {})
+        ...rawCoverLetter,
+        purpose: clPurpose,
+        experienceLevel: clExperience,
+        letterCity: String(rawCoverLetter.letterCity || ""),
+        attachment:
+          rawCoverLetter.attachment !== undefined
+            ? String(rawCoverLetter.attachment || "")
+            : base.coverLetter.attachment,
+        includeBiodataBlock: rawCoverLetter.includeBiodataBlock !== false
       }
     };
 
@@ -780,6 +890,7 @@
       ...createDefaultState().coverLetter,
       date: normalized.coverLetter?.date || new Date().toISOString().slice(0, 10)
     };
+    normalized.settings.resumePresets = [];
 
     if (stripBase64Images) {
       ["achievement", "courseTraining", "scientificPublication", "book", "organization", "project", "interest"].forEach((secKey) => {
@@ -837,11 +948,11 @@
       };
     }
     if (sourceType === "bookmark" || origin.kind === "bookmark") {
-      const bmName = origin.label || "Snapshot Profil";
+      const bmName = origin.label || "Bookmark Profil";
       return {
         label: `Lokal — Bookmark: "${bmName}"${origin.editedLocally ? " (Diedit)" : ""}`,
         originKind: "bookmark",
-        detail: `Dimuat dari bookmark lokal "${bmName}"`
+        detail: `Dimuat dari slot Bookmark "${bmName}"`
       };
     }
     if (origin.kind === "import") {
@@ -864,6 +975,15 @@
         label: `Lokal — Berbasis ./profile.txt${origin.editedLocally ? " (Diedit)" : ""}`,
         originKind: "profile.txt",
         detail: "Salinan lokal yang berasal dari ./profile.txt"
+      };
+    }
+    if (origin.kind === "default" && origin.label && sourceType === "localStorage") {
+      return {
+        label: `Lokal — ${origin.label}`,
+        originKind: "default",
+        detail: origin.editedLocally
+          ? "Workspace aktif tetap tersimpan di browser meski bookmark sumbernya telah dihapus."
+          : "Data aktif tersimpan di penyimpanan lokal browser."
       };
     }
     if (sourceType === "localStorage") {
@@ -1055,6 +1175,115 @@
     return backup;
   }
 
+  function clearAutoBackup() {
+    try {
+      localStorage.removeItem(AUTO_BACKUP_STORAGE_KEY);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function countBase64ImagesInState(stateObj) {
+    if (!stateObj || typeof stateObj !== "object") return 0;
+    let count = 0;
+    if (isBase64DataUrl(stateObj?.profile?.bio?.data?.avatarUrl)) {
+      count += 1;
+    }
+    Object.keys(SECTION_META).forEach((secKey) => {
+      if (secKey === "bio") return;
+      const items = stateObj?.profile?.[secKey]?.items;
+      if (!Array.isArray(items)) return;
+      items.forEach((item) => {
+        if (item && isBase64DataUrl(item.imageUrl)) {
+          count += 1;
+        }
+      });
+    });
+    return count;
+  }
+
+  function getLocalStorageItemBytes(key) {
+    try {
+      const val = localStorage.getItem(key);
+      if (val === null) return 0;
+      return (String(key).length + String(val).length) * 2;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  function getStorageUsageStats() {
+    const quotaBytes = 5 * 1024 * 1024;
+    const printPrefsKey = "portable_profile_builder_print_prefs_v1";
+    const knownKeys = new Set([
+      STORAGE_KEY,
+      BOOKMARKS_STORAGE_KEY,
+      AUTO_BACKUP_STORAGE_KEY,
+      FORM_DRAFT_STORAGE_KEY,
+      printPrefsKey,
+      LAST_SERVER_VERSION_KEY,
+      DISMISSED_SERVER_VERSION_KEY
+    ]);
+
+    const activeBytes = getLocalStorageItemBytes(STORAGE_KEY);
+    const bookmarksBytes = getLocalStorageItemBytes(BOOKMARKS_STORAGE_KEY);
+    const autoBackupBytes = getLocalStorageItemBytes(AUTO_BACKUP_STORAGE_KEY);
+    const formDraftBytes = getLocalStorageItemBytes(FORM_DRAFT_STORAGE_KEY);
+    const printPrefsBytes = getLocalStorageItemBytes(printPrefsKey);
+
+    let totalUsedBytes =
+      activeBytes +
+      bookmarksBytes +
+      autoBackupBytes +
+      formDraftBytes +
+      printPrefsBytes +
+      getLocalStorageItemBytes(LAST_SERVER_VERSION_KEY) +
+      getLocalStorageItemBytes(DISMISSED_SERVER_VERSION_KEY);
+
+    let otherBytes = 0;
+    try {
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (!key || knownKeys.has(key)) continue;
+        const size = getLocalStorageItemBytes(key);
+        otherBytes += size;
+        totalUsedBytes += size;
+      }
+    } catch (_) {
+      // Abaikan jika browser membatasi iterasi storage
+    }
+
+    const bookmarks = getBookmarks();
+    const autoBackup = getAutoBackup();
+    let base64Count = countBase64ImagesInState(currentState);
+    bookmarks.forEach((bm) => {
+      base64Count += countBase64ImagesInState(bm.state);
+    });
+    if (autoBackup && autoBackup.state) {
+      base64Count += countBase64ImagesInState(autoBackup.state);
+    }
+
+    const percent = Math.min(100, Math.round((totalUsedBytes / quotaBytes) * 1000) / 10);
+    const level = percent >= 90 ? "danger" : percent >= 70 ? "warn" : "ok";
+
+    return {
+      quotaBytes,
+      totalUsedBytes,
+      activeBytes,
+      bookmarksBytes,
+      autoBackupBytes,
+      formDraftBytes,
+      printPrefsBytes,
+      otherBytes,
+      percent,
+      level,
+      bookmarkCount: bookmarks.length,
+      hasAutoBackup: Boolean(autoBackup),
+      base64Count
+    };
+  }
+
   // =========================================================================
   // AUTO-DRAFT PEMULIHAN DARURAT (BIODATA / ITEM / COVER LETTER)
   // =========================================================================
@@ -1119,8 +1348,8 @@
         .filter((item) => item && typeof item === "object" && item.id && item.state)
         .map((item) => ({
           id: String(item.id),
-          label: String(item.label || "Snapshot Profil"),
-          origin: String(item.origin || "Snapshot Manual"),
+          label: String(item.label || "Bookmark Profil"),
+          origin: String(item.origin || "Bookmark Manual"),
           savedAt: String(item.savedAt || new Date().toISOString()),
           state: normalizeState(item.state)
         }));
@@ -1142,8 +1371,8 @@
           err.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
           err.code === 22);
       lastStorageError = isQuota
-        ? "Kuota penyimpanan lokal browser penuh saat menyimpan bookmark. Kurangi ukuran foto atau hapus bookmark lama."
-        : "Gagal menyimpan bookmark ke penyimpanan lokal browser.";
+        ? "Kuota penyimpanan browser penuh saat menyimpan Bookmark. Kurangi ukuran foto atau hapus slot Bookmark lama."
+        : "Gagal menyimpan Bookmark ke penyimpanan browser.";
       console.warn("[ProfileApp]", lastStorageError, err);
       return false;
     }
@@ -1152,14 +1381,14 @@
   function saveBookmark(label = "", options = {}) {
     const existing = getBookmarks();
     if (existing.length >= MAX_BOOKMARKS) {
-      lastStorageError = `Batas maksimal ${MAX_BOOKMARKS} profil bookmark tercapai. Hapus atau timpa salah satu slot terlebih dahulu.`;
+      lastStorageError = `Batas maksimal ${MAX_BOOKMARKS} slot Bookmark tercapai. Hapus atau timpa salah satu slot terlebih dahulu.`;
       return { ok: false, error: lastStorageError, code: "MAX_BOOKMARKS", entry: null };
     }
 
     const targetState = options.state ? normalizeState(options.state) : getState();
     const cleanLabel = String(label || "").trim();
     const fullName = String(targetState?.profile?.bio?.data?.fullName || "").trim();
-    const defaultLabel = fullName ? `${fullName} — Snapshot` : "Snapshot Profil";
+    const defaultLabel = fullName ? `${fullName} — Bookmark` : "Bookmark Profil";
     const entry = {
       id: generateId("bm"),
       label: cleanLabel || defaultLabel,
@@ -1171,7 +1400,7 @@
     const nextList = [entry, ...existing];
     const ok = persistBookmarks(nextList);
     if (!ok) {
-      return { ok: false, error: lastStorageError || "Gagal menyimpan bookmark.", code: "STORAGE_ERROR", entry: null };
+      return { ok: false, error: lastStorageError || "Gagal menyimpan Bookmark.", code: "STORAGE_ERROR", entry: null };
     }
     if (!options.state && sourceType !== "url") {
       const prevOrigin = normalizeSourceOrigin(currentState?.meta?.sourceOrigin);
@@ -1194,14 +1423,14 @@
     const existing = getBookmarks();
     const idx = existing.findIndex((b) => b.id === bookmarkId);
     if (idx === -1) {
-      return { ok: false, error: "Slot bookmark tidak ditemukan.", entry: null };
+      return { ok: false, error: "Slot Bookmark tidak ditemukan.", entry: null };
     }
 
     const targetState = options.state ? normalizeState(options.state) : getState();
     const cleanLabel = String(label || "").trim();
     const entry = {
       id: existing[idx].id,
-      label: cleanLabel || existing[idx].label || "Snapshot Profil",
+      label: cleanLabel || existing[idx].label || "Bookmark Profil",
       origin: String(options.origin || getSourceDescription(targetState).label),
       savedAt: new Date().toISOString(),
       state: targetState
@@ -1267,9 +1496,81 @@
     return matched ? { id: matched.id, label: matched.label, savedAt: matched.savedAt } : null;
   }
 
+  function renameBookmark(bookmarkId, newLabel = "") {
+    const cleanLabel = String(newLabel || "").trim();
+    if (!cleanLabel) {
+      return { ok: false, error: "Nama bookmark tidak boleh kosong.", entry: null };
+    }
+    const existing = getBookmarks();
+    const idx = existing.findIndex((b) => b.id === bookmarkId);
+    if (idx === -1) {
+      return { ok: false, error: "Slot bookmark tidak ditemukan.", entry: null };
+    }
+
+    const prevEntry = existing[idx];
+    const updatedEntry = {
+      ...prevEntry,
+      label: cleanLabel
+    };
+    const nextList = [...existing];
+    nextList[idx] = updatedEntry;
+    const ok = persistBookmarks(nextList);
+    if (!ok) {
+      return {
+        ok: false,
+        error: lastStorageError || "Gagal mengubah nama bookmark.",
+        entry: null
+      };
+    }
+
+    const curOrigin = normalizeSourceOrigin(currentState?.meta?.sourceOrigin);
+    const isSameOrigin =
+      curOrigin.kind === "bookmark" &&
+      ((curOrigin.bookmarkId && curOrigin.bookmarkId === updatedEntry.id) ||
+        (!curOrigin.bookmarkId && curOrigin.label === prevEntry.label));
+    if (isSameOrigin && sourceType !== "url") {
+      setState(currentState, {
+        persist: true,
+        source: sourceType === "bookmark" ? "bookmark" : "localStorage",
+        sourceOrigin: {
+          ...curOrigin,
+          kind: "bookmark",
+          bookmarkId: updatedEntry.id,
+          label: updatedEntry.label
+        }
+      });
+    }
+
+    return { ok: true, error: "", entry: updatedEntry };
+  }
+
   function deleteBookmark(bookmarkId) {
-    const nextList = getBookmarks().filter((b) => b.id !== bookmarkId);
+    const existing = getBookmarks();
+    const deletedEntry = existing.find((b) => b.id === bookmarkId) || null;
+    const nextList = existing.filter((b) => b.id !== bookmarkId);
     persistBookmarks(nextList);
+
+    if (deletedEntry && sourceType !== "url") {
+      const curOrigin = normalizeSourceOrigin(currentState?.meta?.sourceOrigin);
+      const isSameOrigin =
+        curOrigin.kind === "bookmark" &&
+        ((curOrigin.bookmarkId && curOrigin.bookmarkId === deletedEntry.id) ||
+          (!curOrigin.bookmarkId && curOrigin.label === deletedEntry.label));
+      if (isSameOrigin) {
+        setState(currentState, {
+          persist: true,
+          source: "localStorage",
+          sourceOrigin: {
+            kind: "default",
+            bookmarkId: "",
+            fileName: "",
+            label: "Workspace Browser (Bookmark Dihapus)",
+            editedLocally: true
+          }
+        });
+      }
+    }
+
     return nextList;
   }
 
@@ -1284,7 +1585,7 @@
   function compressStateToParam(stateObj, { publicOnly = true, stripBase64Images = true } = {}) {
     const lz = getLzString();
     if (!lz || typeof lz.compressToEncodedURIComponent !== "function") {
-      throw new Error("Library lz-string belum termuat (periksa koneksi internet Anda).");
+      throw new Error("lz-string library is not loaded.");
     }
     const prepared = publicOnly
       ? buildPublicExportState(stateObj, { stripBase64Images })
@@ -1296,7 +1597,7 @@
     if (!compressedStr || typeof compressedStr !== "string") return null;
     const lz = getLzString();
     if (!lz || typeof lz.decompressFromEncodedURIComponent !== "function") {
-      console.warn("[ProfileApp] lz-string tidak tersedia untuk dekompresi data URL");
+      console.warn("[ProfileApp] lz-string is unavailable to decode URL payload.");
       return null;
     }
     try {
@@ -1304,7 +1605,7 @@
       if (!jsonStr) return null;
       return normalizeState(JSON.parse(jsonStr));
     } catch (err) {
-      console.warn("[ProfileApp] Gagal mendekode data URL:", err);
+      console.warn("[ProfileApp] Failed to decode URL payload:", err);
       return null;
     }
   }
@@ -1425,7 +1726,7 @@
     ]);
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status} saat mengambil ${url}`);
+      throw new Error(`HTTP ${response.status} while fetching ${url}`);
     }
     const text = await response.text();
     const parsed = JSON.parse(text);
@@ -1483,8 +1784,8 @@
     } catch (err) {
       const isFileProtocol = global.location && global.location.protocol === "file:";
       const friendlyMsg = isFileProtocol
-        ? "Aplikasi dibuka langsung via file:// sehingga ./profile.txt diblokir browser. Gunakan Import .txt atau jalankan via local server."
-        : `Gagal memuat ./profile.txt (${err.message}). Menggunakan state bawaan.`;
+        ? "Opened directly via file:// so ./profile.txt is blocked by browser CORS policy. Use Import .txt or serve via a local HTTP server."
+        : `Failed to load ./profile.txt (${err.message}). Using built-in default state.`;
       console.warn("[ProfileApp]", friendlyMsg);
       currentState = createDefaultState();
       sourceType = "default";
@@ -1626,8 +1927,49 @@
     return { ok: true, filename };
   }
 
-  function importTxt(file, options = {}) {
-    const saveAsBookmark = options.saveAsBookmark !== false;
+  function summarizeProfileState(parsedRaw, normalizedState) {
+    const bio = normalizedState?.profile?.bio?.data || {};
+    const sectionCounts = {};
+    let totalItems = 0;
+    Object.keys(SECTION_META).forEach((secKey) => {
+      if (secKey === "bio") return;
+      const len = Array.isArray(normalizedState?.profile?.[secKey]?.items)
+        ? normalizedState.profile[secKey].items.length
+        : 0;
+      sectionCounts[secKey] = len;
+      totalItems += len;
+    });
+
+    const cl = normalizedState?.coverLetter || {};
+    const hasCoverLetter = Boolean(
+      String(cl.recipient || cl.recipientName || "").trim() ||
+        String(cl.company || cl.companyName || "").trim() ||
+        String(cl.position || cl.subject || "").trim() ||
+        String(cl.body || "").trim() ||
+        (Array.isArray(cl.paragraphs) && cl.paragraphs.some((p) => String(p || "").trim()))
+    );
+
+    const hasPrivateFields = Boolean(
+      String(bio.phone || "").trim() ||
+        String(bio.address || "").trim() ||
+        String(bio.dateOfBirth || "").trim() ||
+        String(bio.placeOfBirth || "").trim() ||
+        hasCoverLetter
+    );
+
+    return {
+      fullName: String(bio.fullName || "").trim() || "Tanpa Nama",
+      headline: String(bio.headline || "").trim(),
+      updatedAt: String(parsedRaw?.meta?.updatedAt || normalizedState?.meta?.updatedAt || ""),
+      sectionCounts,
+      totalItems,
+      hasCoverLetter,
+      hasPrivateFields,
+      base64Count: countBase64ImagesInState(normalizedState)
+    };
+  }
+
+  function inspectTxtFile(file) {
     return new Promise((resolve, reject) => {
       if (!file) {
         reject(new Error("Tidak ada file yang dipilih."));
@@ -1636,7 +1978,7 @@
 
       const maxBytes = 5 * 1024 * 1024;
       if (typeof file.size === "number" && file.size > maxBytes) {
-        reject(new Error("Ukuran file melebihi batas maksimal 5 MB."));
+        reject(new Error("Ukuran file melebihi batas 5 MB."));
         return;
       }
 
@@ -1650,55 +1992,78 @@
             Array.isArray(parsed) ||
             (!parsed.profile && !parsed.biodata)
           ) {
-            throw new Error(
-              "Format JSON di dalam file .txt tidak dikenali sebagai data profil."
-            );
+            throw new Error("Format JSON di dalam file .txt tidak dikenali.");
           }
 
-          saveAutoBackup("before-import");
-
-          const importedOrigin = {
-            kind: "import",
-            fileName: file.name,
-            label: file.name.replace(/\.txt$/i, ""),
-            serverUpdatedAt: String(parsed?.meta?.sourceOrigin?.serverUpdatedAt || ""),
-            serverVersion: String(parsed?.meta?.sourceOrigin?.serverVersion || ""),
-            serverVersionLabel: String(parsed?.meta?.sourceOrigin?.serverVersionLabel || ""),
-            serverContentHash: String(parsed?.meta?.sourceOrigin?.serverContentHash || ""),
-            editedLocally: false
-          };
-
-          const updated = setState(parsed, {
-            persist: true,
-            source: "localStorage",
-            sourceOrigin: importedOrigin
-          });
-
-          let bookmarkResult = null;
-          if (saveAsBookmark) {
-            const fullName = String(updated?.profile?.bio?.data?.fullName || "").trim();
-            const baseFile = file.name.replace(/\.txt$/i, "");
-            const bmLabel = fullName && fullName !== "Nama Lengkap Anda"
-              ? `${fullName} (${baseFile})`
-              : `Import: ${baseFile}`;
-            bookmarkResult = saveBookmark(bmLabel, {
-              state: updated,
-              origin: `Import .txt (${file.name})`
-            });
-          }
+          const normalized = normalizeState(parsed);
+          const summary = summarizeProfileState(parsed, normalized);
 
           resolve({
-            state: updated,
             fileName: file.name,
-            bookmarkResult
+            fileSize: typeof file.size === "number" ? file.size : 0,
+            parsedState: parsed,
+            normalizedState: normalized,
+            summary
           });
         } catch (err) {
-          reject(new Error(`Gagal memuat file .txt: ${err.message}`));
+          reject(new Error(`Gagal membaca file .txt: ${err.message}`));
         }
       };
       reader.onerror = () => reject(new Error("Gagal membaca file .txt."));
       reader.readAsText(file, "utf-8");
     });
+  }
+
+  function commitImportedProfileState(parsedState, fileName = "profile.txt", options = {}) {
+    if (!parsedState || typeof parsedState !== "object") {
+      throw new Error("Payload profil impor tidak valid.");
+    }
+    const saveAsBookmark = options.saveAsBookmark !== false;
+
+    saveAutoBackup("before-import");
+
+    const importedOrigin = {
+      kind: "import",
+      fileName,
+      label: fileName.replace(/\.txt$/i, ""),
+      serverUpdatedAt: String(parsedState?.meta?.sourceOrigin?.serverUpdatedAt || ""),
+      serverVersion: String(parsedState?.meta?.sourceOrigin?.serverVersion || ""),
+      serverVersionLabel: String(parsedState?.meta?.sourceOrigin?.serverVersionLabel || ""),
+      serverContentHash: String(parsedState?.meta?.sourceOrigin?.serverContentHash || ""),
+      editedLocally: false
+    };
+
+    const updated = setState(parsedState, {
+      persist: true,
+      source: "localStorage",
+      sourceOrigin: importedOrigin
+    });
+
+    let bookmarkResult = null;
+    if (saveAsBookmark) {
+      const customBmLabel = String(options.bookmarkLabel || "").trim();
+      const fullName = String(updated?.profile?.bio?.data?.fullName || "").trim();
+      const baseFile = fileName.replace(/\.txt$/i, "");
+      const defaultBmLabel =
+        fullName && fullName !== "Nama Lengkap Anda"
+          ? `${fullName} (${baseFile})`
+          : `Import: ${baseFile}`;
+      bookmarkResult = saveBookmark(customBmLabel || defaultBmLabel, {
+        state: updated,
+        origin: `Import .txt (${fileName})`
+      });
+    }
+
+    return {
+      state: updated,
+      fileName,
+      bookmarkResult
+    };
+  }
+
+  async function importTxt(file, options = {}) {
+    const inspected = await inspectTxtFile(file);
+    return commitImportedProfileState(inspected.parsedState, inspected.fileName, options);
   }
 
   if (typeof global.addEventListener === "function") {
@@ -1810,7 +2175,9 @@
   function formatDisplayNameForTarget(target = "profileResume", state = currentState) {
     const bioData = state?.profile?.bio?.data || {};
     const showName = isBiodataVisible("fullName", target, state);
-    const fullName = showName ? String(bioData.fullName || "").trim() : "";
+    if (!showName) return "";
+    const fullName = String(bioData.fullName || "").trim();
+    if (!fullName) return "";
     const visibleTitles = getVisibleProfessionalTitles(bioData);
     return joinNameWithTitleList(fullName, visibleTitles);
   }
@@ -2069,7 +2436,13 @@
     if (["clean-modern", "classic-formal", "compact"].includes(partialSettings.resumeTemplate)) {
       next.settings.resumeTemplate = partialSettings.resumeTemplate;
     }
-    if (["formal-standard", "modern-clean"].includes(partialSettings.coverLetterTemplate)) {
+    if (
+      ["formal-standard", "modern-clean", "academic-classic", "executive-minimal"].includes(
+        partialSettings.coverLetterTemplate
+      ) ||
+      (typeof global.CoverLetterStudio?.hasTemplate === "function" &&
+        global.CoverLetterStudio.hasTemplate(partialSettings.coverLetterTemplate))
+    ) {
       next.settings.coverLetterTemplate = partialSettings.coverLetterTemplate;
     }
     if (partialSettings.theme && typeof partialSettings.theme === "object") {
@@ -2077,6 +2450,9 @@
         ...(next.settings.theme || {}),
         ...partialSettings.theme
       });
+    }
+    if (Array.isArray(partialSettings.resumePresets)) {
+      next.settings.resumePresets = normalizeResumePresets(partialSettings.resumePresets);
     }
     return setState(next, { persist: true, source: "localStorage", markEdited: true });
   }
@@ -2092,10 +2468,17 @@
 
   function updateCoverLetter(partialLetter) {
     const next = getState();
-    next.coverLetter = {
+    const merged = {
       ...next.coverLetter,
       ...(partialLetter || {})
     };
+    merged.purpose = merged.purpose === "academic" ? "academic" : "work";
+    merged.experienceLevel = merged.experienceLevel === "fresh-graduate" ? "fresh-graduate" : "experienced";
+    merged.letterCity = String(merged.letterCity || "");
+    merged.attachment =
+      merged.attachment !== undefined ? String(merged.attachment || "") : "1 (satu) berkas";
+    merged.includeBiodataBlock = merged.includeBiodataBlock !== false;
+    next.coverLetter = merged;
     return setState(next, { persist: true, source: "localStorage", markEdited: true });
   }
 
@@ -2108,6 +2491,7 @@
     DEFAULT_VERSION_URL,
     DEFAULT_ITEMS_PER_PAGE,
     MAX_BOOKMARKS,
+    MAX_RESUME_PRESETS,
     MAX_URL_LENGTH_WARN,
     SECTION_META,
     DEFAULT_BIODATA_VISIBILITY,
@@ -2115,6 +2499,7 @@
     THEME_PALETTE_PRESETS,
     THEME_SURFACE_PRESETS,
     normalizeTheme,
+    normalizeResumePresets,
     createDefaultState,
     migrateState,
     normalizeState,
@@ -2135,12 +2520,15 @@
     saveAutoBackup,
     getAutoBackup,
     restoreAutoBackup,
+    clearAutoBackup,
+    getStorageUsageStats,
     saveFormDraft,
     getFormDraft,
     clearFormDraft,
     getBookmarks,
     saveBookmark,
     replaceBookmark,
+    renameBookmark,
     applyBookmark,
     getActiveEditableBookmark,
     deleteBookmark,
@@ -2152,6 +2540,8 @@
     clearSharedPayloadFromAddressBar,
     saveSharedStateToDevice,
     exportTxt,
+    inspectTxtFile,
+    commitImportedProfileState,
     importTxt,
     getBioTitleSlots,
     normalizeProfessionalTitles,

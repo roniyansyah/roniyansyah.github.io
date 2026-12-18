@@ -4,15 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Studio Portable Profile, Resume & Cover Letter Builder" />
+  <meta name="robots" id="meta-robots" content="noindex, nofollow" />
   <title>Studio — Portable Profile, Resume &amp; Cover Letter</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
+  <link rel="stylesheet" href="./assets/fonts/fonts.css" />
   <link rel="stylesheet" href="./style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js" defer></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
+  <script src="./vendor/lz-string.min.js" defer></script>
+  <script src="./vendor/lucide.min.js" defer></script>
+  <script src="./assets/fonts/fonts-manifest.js" defer></script>
 </head>
 <body data-page="studio">
 
@@ -52,12 +51,12 @@
         <div class="nav-desktop-actions">
           <button type="button" id="btn-nav-open-bookmarks" class="btn-nav-action" data-open-modal="bookmark">
             <i data-lucide="bookmark" class="ui-icon" aria-hidden="true"></i>
-            <span>Bookmark / Snapshot</span>
+            <span>Bookmark Profil</span>
             <span id="nav-bookmark-count" class="nav-count-badge">0/7</span>
           </button>
           <button type="button" id="btn-nav-open-backup-share" class="btn-nav-action is-accent-outline" data-open-modal="backup">
             <i data-lucide="folder-sync" class="ui-icon" aria-hidden="true"></i>
-            <span>Backup / Restore .txt &amp; Share</span>
+            <span>Backup / Restore &amp; Share</span>
           </button>
         </div>
         <button
@@ -85,7 +84,7 @@
     <div class="mobile-drawer-actions">
       <button type="button" id="btn-mobile-open-bookmarks" class="mobile-action-btn" data-open-modal="bookmark">
         <i data-lucide="bookmark" class="ui-icon" aria-hidden="true"></i>
-        <span>Bookmark / Snapshot (<span id="mobile-bookmark-count">0/7</span>)</span>
+        <span>Bookmark Profil (<span id="mobile-bookmark-count">0/7</span>)</span>
       </button>
       <button type="button" id="btn-mobile-open-backup-share" class="mobile-action-btn" data-open-modal="backup">
         <i data-lucide="folder-sync" class="ui-icon" aria-hidden="true"></i>
@@ -212,12 +211,32 @@
         tema 4 warna halaman profil, privasi mesin pencari, dan jumlah item per halaman pada modal paginasi.
       </p>
 
-      <div id="settings-sec-items" class="pagination-setting-box settings-anchor-target">
-        <label for="studio-items-per-page">
-          <span class="settings-item-heading">Jumlah Item</span>
-          <span class="setting-hint">Jumlah item per halaman pada modal paginasi (standar: 7 item)</span>
-        </label>
-        <input type="number" id="studio-items-per-page" min="1" max="100" value="7" />
+      <div id="settings-sec-items" class="sub-form-box settings-edit-card settings-anchor-target is-locked" style="margin-bottom: 14px;">
+        <div class="settings-edit-card-head">
+          <div class="settings-edit-title-wrap">
+            <h4>Jumlah Item per Halaman</h4>
+            <span id="studio-items-status-pill" class="privacy-status-pill is-public">7 Item / Halaman</span>
+            <span id="studio-items-dirty-pill" class="save-dirty-pill" hidden>Mode Edit — Belum Disimpan</span>
+          </div>
+          <div class="settings-edit-actions">
+            <button type="button" id="btn-edit-items" class="btn-secondary-action btn-sm-action">
+              <i data-lucide="pencil" class="ui-icon" aria-hidden="true"></i>
+              <span>Edit Jumlah Item</span>
+            </button>
+            <button type="button" id="btn-save-items" class="btn-primary btn-sm-action" hidden>
+              <i data-lucide="check" class="ui-icon" aria-hidden="true"></i>
+              <span>Simpan Jumlah Item</span>
+            </button>
+            <button type="button" id="btn-cancel-items" class="btn-secondary-action btn-sm-action" hidden>Batal</button>
+          </div>
+        </div>
+        <div class="pagination-setting-row">
+          <label for="studio-items-per-page" class="pagination-setting-copy">
+            <strong>Batas tampilan item awal &amp; modal paginasi</strong>
+            <small>Menentukan jumlah item per halaman di modal <em>Load More</em> dan daftar profil (1–100, standar: 7 item).</small>
+          </label>
+          <input type="number" id="studio-items-per-page" class="pagination-number-input" min="1" max="100" value="7" disabled />
+        </div>
       </div>
 
       <div id="studio-theme-card" class="sub-form-box settings-edit-card settings-anchor-target is-locked" style="margin-bottom: 14px;">
@@ -378,12 +397,25 @@
       aria-label="Resume"
       hidden
     >
+      <div id="rb-mobile-switch" class="rb-mobile-switch" role="tablist" aria-label="Tampilan Workspace Resume Mobile">
+        <button type="button" class="btn-secondary-action btn-sm-action is-active" data-rb-mobile-view="controls" role="tab" aria-selected="true">
+          <i data-lucide="sliders-horizontal" class="ui-icon" aria-hidden="true"></i>
+          <span>Atur Desain &amp; Isi</span>
+        </button>
+        <button type="button" class="btn-secondary-action btn-sm-action" data-rb-mobile-view="preview" role="tab" aria-selected="false">
+          <i data-lucide="file-text" class="ui-icon" aria-hidden="true"></i>
+          <span>Pratinjau A4</span>
+          <span id="rb-mobile-pending-dot" class="rb-mobile-pending-dot" hidden title="Ada perubahan pengaturan yang menunggu Refresh A4"></span>
+        </button>
+      </div>
+
       <div class="doc-toolbar">
         <div>
           <h2 class="section-title" style="margin:0;">
             <i data-lucide="file-text" class="section-icon" aria-hidden="true"></i>
-            <span>Pratinjau &amp; Ekspor Resume</span>
+            <span>Resume Builder &amp; Ekspor A4</span>
           </h2>
+          <p class="rb-toolbar-sub">Susun urutan bagian &amp; item, atur tipografi, efek foto, warna, QR offline, dan pratinjau lembar A4 siap cetak.</p>
         </div>
         <div class="doc-toolbar-controls">
           <label class="inline-select-label">
@@ -398,15 +430,144 @@
             <select id="resume-template-select">
               <option value="clean-modern">Clean Modern</option>
               <option value="classic-formal">Classic Formal (ATS)</option>
-              <option value="compact">Compact (1 Halaman)</option>
+              <option value="compact">Compact (2 Kolom)</option>
             </select>
           </label>
-          <button type="button" id="btn-print-pdf" class="btn-secondary-action">Cetak / Simpan PDF (A4)</button>
-          <button type="button" id="btn-export-docx" class="btn-primary">Ekspor DOCX Resume</button>
+          <button type="button" id="btn-resume-download-pdf" class="btn-primary">
+            <i data-lucide="download" class="ui-icon" aria-hidden="true"></i>
+            <span>Unduh PDF (A4)</span>
+          </button>
+          <button type="button" id="btn-print-pdf" class="btn-secondary-action">
+            <i data-lucide="maximize-2" class="ui-icon" aria-hidden="true"></i>
+            <span>Pratinjau Penuh</span>
+          </button>
+          <button type="button" id="btn-export-docx" class="btn-secondary-action">
+            <i data-lucide="file-down" class="ui-icon" aria-hidden="true"></i>
+            <span>Ekspor DOCX</span>
+          </button>
         </div>
       </div>
 
-      <div id="resume-preview-area" class="doc-preview doc-resume template-clean-modern"></div>
+      <details id="rb-template-guide" class="studio-help-guide rb-template-guide">
+        <summary>
+          <span class="guide-summary-badge">Panduan Template</span>
+          <span class="guide-summary-text">Perbedaan &amp; Fitur Template Resume (Clean Modern, Classic Formal ATS, Compact 2 Kolom)</span>
+        </summary>
+        <div class="rb-template-guide-body">
+          <div class="rb-template-guide-grid">
+            <article class="rb-template-guide-card" data-rb-guide-tmpl="clean-modern">
+              <div class="rb-guide-card-head">
+                <h4>Clean Modern</h4>
+                <span class="rb-guide-active-tag" hidden>Aktif</span>
+              </div>
+              <p class="rb-guide-card-desc">Tata letak 1 kolom modern dengan chip visual yang rapi untuk berbagai bidang kerja.</p>
+              <ul class="rb-guide-list">
+                <li><strong>Struktur:</strong> Header atas memuat foto, nama, email, telepon, dan alamat; detail biodata lain tampil di blok <em>Biodata &amp; Kontak</em>.</li>
+                <li><strong>Tata Letak Multi-Kolom:</strong> Mendukung <strong>2–4 kolom</strong> sejajar + pengaturan jarak kolom khusus item <em>Skills</em>, <em>Minat &amp; Hobi</em>, dan <em>Social &amp; Link</em> (di tab Page &amp; Jarak).</li>
+                <li><strong>Kustomisasi Penuh:</strong> Mendukung Foto Profil &amp; efek foto, Warna, Desain Judul, Gaya Ikon, Latar Header/Banner, pemisah halaman (<em>Hal. Baru</em>), serta QR Code.</li>
+              </ul>
+            </article>
+
+            <article class="rb-template-guide-card" data-rb-guide-tmpl="classic-formal">
+              <div class="rb-guide-card-head">
+                <h4>Classic Formal (ATS)</h4>
+                <span class="rb-guide-active-tag" hidden>Aktif</span>
+              </div>
+              <p class="rb-guide-card-desc">Format murni teks hitam-putih standar rekruter agar mudah dipindai sistem ATS.</p>
+              <ul class="rb-guide-list">
+                <li><strong>Struktur:</strong> 1 kolom klasik bergaris penuh tanpa chip, tanpa kotak warna, dan tanpa ikon dekoratif.</li>
+                <li><strong>Fokus Kompatibilitas ATS:</strong> Pengaturan Foto Profil, Warna, Desain Judul, Gaya Ikon, dan Latar otomatis disembunyikan &amp; dinonaktifkan agar dokumen tetap bersih.</li>
+                <li><strong>Tetap Bisa Diatur:</strong> Isi &amp; Urutan bagian, jenis &amp; ukuran Font, Margin 4 sisi, Spasi, Orientasi A4, <em>Hal. Baru</em>, serta QR Code opsional.</li>
+              </ul>
+            </article>
+
+            <article class="rb-template-guide-card" data-rb-guide-tmpl="compact">
+              <div class="rb-guide-card-head">
+                <h4>Compact (2 Kolom)</h4>
+                <span class="rb-guide-active-tag" hidden>Aktif</span>
+              </div>
+              <p class="rb-guide-card-desc">Layout 2 kolom padat agar lebih banyak pengalaman &amp; keahlian muat dalam lebih sedikit halaman.</p>
+              <ul class="rb-guide-list">
+                <li><strong>Struktur 2 Kolom:</strong> Sidebar kiri (33%) memuat <em>Biodata &amp; Kontak</em> (termasuk email, telepon, alamat), <em>Skills</em>, <em>Languages</em>, <em>Interests</em>, &amp; <em>Social Media</em>; kolom kanan (67%) memuat <em>Experience</em>, <em>Education</em>, <em>Project</em>, dll.</li>
+                <li><strong>Fitur Khas:</strong> Mendukung pilihan latar <strong>Sidebar Bernuansa</strong> (<em>Sidebar Tint</em>) di tab Warna &amp; QR, plus Foto Profil, Warna, Desain Judul, &amp; QR Code.</li>
+                <li><strong>Batasan Layout:</strong> Tombol <em>Hal. Baru</em> dan kolom multi-grid 2–4 kolom tidak dipakai karena halaman dibagi otomatis ke 2 kolom.</li>
+              </ul>
+            </article>
+          </div>
+          <p class="rb-template-guide-note">
+            <strong>Tips:</strong> Opsi di panel <em>Atur Desain &amp; Isi</em> menyesuaikan otomatis kemampuan template yang dipilih. Setelah mengubah pengaturan, tekan <strong>Refresh A4</strong> untuk memperbarui pratinjau; seluruh template dapat diekspor ke <strong>PDF (A4)</strong> dan <strong>DOCX</strong>.
+          </p>
+        </div>
+      </details>
+
+      <div id="resume-studio-workspace" class="rb-workspace" data-mobile-view="controls">
+        <aside class="rb-controls-pane" aria-label="Pengaturan Desain &amp; Isi Resume">
+          <div class="rb-controls-header">
+            <span class="rb-controls-header-title">Pengaturan Resume</span>
+            <button
+              type="button"
+              id="btn-rb-reset-default"
+              class="btn-mini btn-danger-outline"
+              data-rb-action="reset-default"
+              title="Kembalikan seluruh urutan, font, tata letak, warna, dan QR ke pengaturan awal"
+            >
+              <i data-lucide="rotate-ccw" class="ui-icon" aria-hidden="true"></i>
+              <span>Reset Default</span>
+            </button>
+          </div>
+          <div class="rb-builder-tabs" role="tablist" aria-label="Panel Kustomisasi Resume">
+            <button type="button" class="rb-tab-btn is-active" data-rb-tab="content" role="tab" aria-selected="true">
+              <i data-lucide="list-checks" class="ui-icon" aria-hidden="true"></i>
+              <span>Isi &amp; Urutan</span>
+            </button>
+            <button type="button" class="rb-tab-btn" data-rb-tab="typography" role="tab" aria-selected="false">
+              <i data-lucide="type" class="ui-icon" aria-hidden="true"></i>
+              <span>Font &amp; Foto</span>
+            </button>
+            <button type="button" class="rb-tab-btn" data-rb-tab="page" role="tab" aria-selected="false">
+              <i data-lucide="sliders-horizontal" class="ui-icon" aria-hidden="true"></i>
+              <span>Page &amp; Jarak</span>
+            </button>
+            <button type="button" class="rb-tab-btn" data-rb-tab="style" role="tab" aria-selected="false">
+              <i data-lucide="palette" class="ui-icon" aria-hidden="true"></i>
+              <span>Warna &amp; QR</span>
+            </button>
+          </div>
+          <div id="resume-builder-controls-body" class="rb-controls-body"></div>
+        </aside>
+
+        <div class="rb-preview-pane">
+          <div class="rb-preview-topbar">
+            <span class="rb-preview-label">Pratinjau Lembar A4</span>
+            <div class="rb-preview-topbar-actions">
+              <span id="rb-preview-refresh-badge" class="rb-refresh-badge" hidden aria-live="polite">Pratinjau A4 diperbarui</span>
+              <span id="rb-live-page-pill" class="slot-counter-badge">1 Hal Portrait</span>
+              <button
+                type="button"
+                id="btn-rb-refresh-preview"
+                class="btn-mini rb-refresh-btn"
+                title="Muat ulang pratinjau A4 sesuai pengaturan &amp; data profil terbaru"
+              >
+                <i data-lucide="refresh-cw" class="ui-icon" aria-hidden="true"></i>
+                <span>Refresh A4</span>
+              </button>
+            </div>
+          </div>
+          <div id="rb-preview-change-alert" class="rb-preview-change-alert" role="status" aria-live="polite" hidden>
+            <div class="rb-preview-alert-copy">
+              <i data-lucide="alert-circle" class="ui-icon" aria-hidden="true"></i>
+              <span id="rb-preview-change-alert-text">Pengaturan di Atur Desain &amp; Isi berubah — klik Refresh A4 untuk memperbarui pratinjau.</span>
+            </div>
+            <button type="button" class="btn-mini rb-preview-alert-btn" data-rb-action="refresh-preview-from-alert">
+              <i data-lucide="refresh-cw" class="ui-icon" aria-hidden="true"></i>
+              <span>Refresh A4</span>
+            </button>
+          </div>
+          <div id="resume-preview-scroll-wrap" class="rb-preview-scroll">
+            <div id="resume-preview-area" class="rb-a4-canvas a4-pages-stack"></div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- PANEL 4: COVER LETTER -->
@@ -418,12 +579,24 @@
       aria-label="Cover Letter"
       hidden
     >
-      <div class="doc-toolbar">
+      <div id="cl-mobile-switch" class="rb-mobile-switch cl-mobile-switch" role="tablist" aria-label="Tampilan Workspace Cover Letter Mobile">
+        <button type="button" class="btn-secondary-action btn-sm-action is-active" data-cl-mobile-view="form" role="tab" aria-selected="true">
+          <i data-lucide="file-pen-line" class="ui-icon" aria-hidden="true"></i>
+          <span>Editor Surat</span>
+        </button>
+        <button type="button" class="btn-secondary-action btn-sm-action" data-cl-mobile-view="preview" role="tab" aria-selected="false">
+          <i data-lucide="file-text" class="ui-icon" aria-hidden="true"></i>
+          <span>Pratinjau A4</span>
+        </button>
+      </div>
+
+      <div id="cl-doc-toolbar" class="doc-toolbar">
         <div>
           <h2 class="section-title" style="margin:0;">
             <i data-lucide="mail-check" class="section-icon" aria-hidden="true"></i>
-            <span>Cover Letter / Surat Lamaran</span>
+            <span>Cover Letter / Surat Aplikasi</span>
           </h2>
+          <p class="rb-toolbar-sub">Sesuaikan tujuan (Kerja / Akademik), tingkat pengalaman, bahasa surat, preset draf, dan ekspor A4 siap kirim.</p>
         </div>
         <div class="doc-toolbar-controls">
           <label class="inline-select-label">
@@ -436,58 +609,157 @@
           <label class="inline-select-label">
             <span>Template:</span>
             <select id="cover-letter-template-select">
-              <option value="formal-standard">Formal Standard</option>
+              <option value="formal-standard">Formal Standard (ATS)</option>
               <option value="modern-clean">Modern Clean</option>
+              <option value="academic-classic">Academic Classic</option>
+              <option value="executive-minimal">Executive Minimal</option>
             </select>
           </label>
-          <button type="button" id="btn-cl-toggle-preview" class="btn-secondary-action mobile-only-toggle">
-            Lihat Pratinjau Surat
+          <button type="button" id="btn-cl-download-pdf" class="btn-primary">
+            <i data-lucide="download" class="ui-icon" aria-hidden="true"></i>
+            <span>Unduh PDF (A4)</span>
           </button>
-          <button type="button" id="btn-print-cl-pdf" class="btn-secondary-action">Cetak / Simpan PDF (A4)</button>
-          <button type="button" id="btn-export-cl-docx" class="btn-primary">Ekspor DOCX Surat</button>
+          <button type="button" id="btn-print-cl-pdf" class="btn-secondary-action">
+            <i data-lucide="printer" class="ui-icon" aria-hidden="true"></i>
+            <span>Cetak</span>
+          </button>
+          <button type="button" id="btn-export-cl-docx" class="btn-secondary-action">
+            <i data-lucide="file-down" class="ui-icon" aria-hidden="true"></i>
+            <span>Ekspor DOCX</span>
+          </button>
         </div>
       </div>
 
-      <div class="cover-letter-split">
+      <details id="cl-template-guide" class="studio-help-guide rb-template-guide cl-template-guide">
+        <summary>
+          <span class="guide-summary-badge">Panduan Template</span>
+          <span class="guide-summary-text">Perbedaan Template Cover Letter (Formal ATS, Modern Clean, Academic Classic, Executive Minimal)</span>
+        </summary>
+        <div class="rb-template-guide-body">
+          <div id="cl-template-guide-grid" class="cl-template-guide-grid"></div>
+          <p class="rb-template-guide-note">
+            <strong>Tips Alur Kerja:</strong> Pilih <strong>Tujuan</strong> (Kerja / Akademik) dan <strong>Pengalaman</strong> terlebih dahulu agar label form, baris Perihal, serta Preset Draf otomatis menyesuaikan. Saat mengubah <strong>Bahasa</strong>, Anda dapat langsung memilih preset berbahasa sejalur tanpa kehilangan teks kustom secara tidak sengaja.
+          </p>
+        </div>
+      </details>
+
+      <div id="cover-letter-workspace" class="cover-letter-split" data-mobile-view="form">
         <div id="cover-letter-form-card" class="cl-editor-pane">
-          <form id="cover-letter-form" class="studio-form-grid">
-            <label>Penerima / HRD
-              <input type="text" name="recipient" placeholder="HR Manager / Recruitment Team" />
+          <div class="cl-editor-head">
+            <div>
+              <span class="rb-controls-header-title">Pengaturan &amp; Isi Surat</span>
+              <span id="cl-format-mode-pill" class="cl-format-mode-pill">Format Indonesia (Surat Resmi + Blok Biodata)</span>
+            </div>
+            <span id="cl-context-summary-pill" class="slot-counter-badge">Kerja / Karier • Berpengalaman (ID)</span>
+          </div>
+
+          <form id="cover-letter-form" class="studio-form-grid cl-form-body">
+            <div class="full-span cl-context-selector-grid">
+              <div class="cl-segment-group">
+                <span class="cl-segment-label">Tujuan Surat</span>
+                <div class="cl-segment-control" role="radiogroup" aria-label="Tujuan Surat">
+                  <label class="cl-segment-option">
+                    <input type="radio" name="purpose" value="work" checked />
+                    <span>Kerja / Karier</span>
+                  </label>
+                  <label class="cl-segment-option">
+                    <input type="radio" name="purpose" value="academic" />
+                    <span>Akademik / Beasiswa</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="cl-segment-group">
+                <span class="cl-segment-label">Tingkat Pengalaman</span>
+                <div class="cl-segment-control" role="radiogroup" aria-label="Tingkat Pengalaman">
+                  <label class="cl-segment-option">
+                    <input type="radio" name="experienceLevel" value="fresh-graduate" />
+                    <span>Fresh Graduate</span>
+                  </label>
+                  <label class="cl-segment-option">
+                    <input type="radio" name="experienceLevel" value="experienced" checked />
+                    <span>Berpengalaman</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <label>
+              <span id="cl-label-recipient">Penerima / HRD</span>
+              <input type="text" name="recipient" placeholder="HRD / Manajer Rekrutmen" />
             </label>
-            <label>Nama Perusahaan
+            <label>
+              <span id="cl-label-company">Nama Perusahaan / Instansi</span>
               <input type="text" name="company" placeholder="PT Contoh Nusantara" />
             </label>
-            <label>Posisi Dilamar
-              <input type="text" name="position" placeholder="Frontend Developer" />
+            <label>
+              <span id="cl-label-position">Posisi Dilamar</span>
+              <input type="text" name="position" placeholder="Senior Frontend Engineer" />
             </label>
-            <label>Tanggal Surat
+            <label>
+              <span>Tanggal Surat</span>
               <input type="date" name="date" />
             </label>
-            <label class="full-span">Alamat Perusahaan
+            <label>
+              <span>Kota Surat (Format ID)</span>
+              <input type="text" name="letterCity" placeholder="cth. Jakarta / Bandung" />
+            </label>
+            <label>
+              <span>Lampiran (Format ID)</span>
+              <input type="text" name="attachment" value="1 (satu) berkas" placeholder="cth. 1 (satu) berkas" />
+            </label>
+            <label class="full-span">
+              <span id="cl-label-address">Alamat Perusahaan</span>
               <input type="text" name="companyAddress" placeholder="Jl. Sudirman No. 10, Jakarta" />
             </label>
+            <div class="full-span cl-visibility-toggle-row">
+              <label class="checkbox-inline">
+                <input type="checkbox" name="includeBiodataBlock" checked />
+                <span>Sertakan Blok Biodata Pelamar (sesuai Tab Visibilitas)</span>
+              </label>
+              <button type="button" id="btn-cl-open-visibility" class="btn-mini btn-secondary-action">
+                <i data-lucide="eye" class="ui-icon" aria-hidden="true"></i>
+                <span>Atur Kolom Visibilitas</span>
+              </button>
+            </div>
             <label class="checkbox-inline full-span">
               <input type="checkbox" name="includeSignature" checked />
               Sertakan Tanda Tangan (Signature dari Biodata)
             </label>
 
-            <div class="full-span cl-helper-bar">
-              <div class="cl-preset-wrap">
-                <span class="cl-helper-label">Preset Draf:</span>
-                <button type="button" class="btn-mini" data-cl-preset="id-formal">ID Formal</button>
-                <button type="button" class="btn-mini" data-cl-preset="en-pro">EN Professional</button>
+            <div id="cl-lang-sync-banner" class="full-span cl-lang-sync-banner" role="status" aria-live="polite" hidden>
+              <div class="cl-lang-sync-copy">
+                <i data-lucide="languages" class="ui-icon" aria-hidden="true"></i>
+                <span id="cl-lang-sync-text"></span>
               </div>
-              <div class="cl-token-wrap">
-                <span class="cl-helper-label">Sisip Variabel:</span>
-                <button type="button" class="btn-mini" data-cl-token="{{recipient}}">{{recipient}}</button>
-                <button type="button" class="btn-mini" data-cl-token="{{company}}">{{company}}</button>
-                <button type="button" class="btn-mini" data-cl-token="{{position}}">{{position}}</button>
+              <div class="cl-lang-sync-actions">
+                <button type="button" id="btn-cl-apply-lang-preset" class="btn-mini btn-primary">Terapkan Preset</button>
+                <button type="button" id="btn-cl-dismiss-lang-preset" class="btn-mini btn-secondary-action">Pertahankan Teks Ini</button>
               </div>
             </div>
 
-            <label class="full-span">Isi Surat Lamaran (pisahkan paragraf dengan baris kosong)
-              <textarea name="body" rows="8" placeholder="Tuliskan paragraf pembuka, alasan melamar, dan penutup..."></textarea>
-            </label>
+            <div id="cl-helper-anchor" class="full-span cl-helper-bar">
+              <div class="cl-preset-wrap">
+                <span class="cl-helper-label">Preset Draf:</span>
+                <div id="cl-presets-list" class="cl-chip-group"></div>
+              </div>
+              <div class="cl-token-wrap">
+                <span class="cl-helper-label">Sisip Variabel:</span>
+                <div id="cl-tokens-list" class="cl-chip-group">
+                  <button type="button" class="btn-mini" data-cl-token="{{recipient}}">{{recipient}}</button>
+                  <button type="button" class="btn-mini" data-cl-token="{{company}}">{{company}}</button>
+                  <button type="button" class="btn-mini" data-cl-token="{{position}}">{{position}}</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="full-span cl-body-field">
+              <div class="cl-body-label-row">
+                <label for="cl-body-textarea">Isi Surat (pisahkan paragraf dengan baris kosong)</label>
+                <span id="cl-body-stats" class="cl-body-stats">0 kata • 0 paragraf</span>
+              </div>
+              <textarea id="cl-body-textarea" name="body" rows="9" placeholder="Tuliskan paragraf pembuka, relevansi pengalaman/akademik, dan penutup..."></textarea>
+            </div>
             <div class="full-span form-actions">
               <button type="submit" class="btn-primary">Simpan Cover Letter</button>
               <span id="studio-cl-dirty-pill" class="save-dirty-pill" hidden>Ada perubahan belum disimpan</span>
@@ -495,8 +767,16 @@
           </form>
         </div>
 
-        <div id="cover-letter-preview-pane" class="cl-preview-pane">
-          <div id="cover-letter-preview-area" class="doc-preview doc-cover-letter template-formal-standard"></div>
+        <div id="cover-letter-preview-pane" class="cl-preview-pane rb-preview-pane">
+          <div class="rb-preview-topbar">
+            <span class="rb-preview-label">Pratinjau Lembar A4</span>
+            <div class="rb-preview-topbar-actions">
+              <span id="cl-live-page-pill" class="slot-counter-badge">1 Hal A4</span>
+            </div>
+          </div>
+          <div id="cl-preview-scroll-wrap" class="rb-preview-scroll">
+            <div id="cover-letter-preview-area" class="rb-a4-canvas a4-pages-stack cl-a4-canvas"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -572,7 +852,7 @@
     </ul>
   </aside>
 
-  <!-- POP-UP MODAL 1: BOOKMARK / SNAPSHOT PROFIL (MAKSIMAL 7 PROFIL) -->
+  <!-- POP-UP MODAL 1: BOOKMARK PROFIL (MAKSIMAL 7 SLOT) -->
   <div
     id="studio-bookmark-modal"
     class="pg-modal-backdrop"
@@ -587,23 +867,39 @@
           <i data-lucide="bookmark" class="section-icon" aria-hidden="true"></i>
           <div>
             <div class="modal-title-badge-row">
-              <h2 id="bm-modal-title">Bookmark / Snapshot Profil</h2>
-              <span id="bm-slot-counter" class="slot-counter-badge">0 / 7 Terpakai</span>
+              <h2 id="bm-modal-title">Bookmark Profil</h2>
+              <span id="bm-slot-counter" class="slot-counter-badge">0 / 7 Slot</span>
             </div>
-            <p class="pg-modal-subtitle">Simpan maksimal 7 versi profil di penyimpanan lokal perangkat ini untuk dipanggil cepat.</p>
+            <p class="pg-modal-subtitle">Simpan hingga 7 versi profil sebagai slot Bookmark di browser ini agar mudah ditukar ke Workspace Aktif.</p>
           </div>
         </div>
-        <button type="button" id="bm-modal-close" class="pg-modal-close" data-close-studio-modal="bookmark" aria-label="Tutup modal bookmark">&times;</button>
+        <button type="button" id="bm-modal-close" class="pg-modal-close" data-close-studio-modal="bookmark" aria-label="Tutup modal Bookmark Profil">&times;</button>
       </div>
       <div class="pg-modal-body">
+        <div id="bm-storage-meter" class="storage-quota-card" aria-live="polite"></div>
+
         <div class="bookmark-create-row">
           <input
             type="text"
             id="bookmark-label-input"
-            placeholder="Label snapshot (misal: Lamaran IT / Profil Utama)"
+            placeholder="Nama Bookmark baru (misal: Lamaran IT / Profil Utama)"
           />
-          <button type="button" id="btn-save-bookmark" class="btn-primary">Simpan Bookmark</button>
+          <button type="button" id="btn-save-bookmark" class="btn-primary">Simpan ke Bookmark</button>
         </div>
+
+        <details class="studio-help-guide">
+          <summary>
+            <span class="guide-summary-badge">Panduan</span>
+            <span class="guide-summary-text">Cara Kerja Bookmark Profil &amp; Tombol Aksi Slot</span>
+          </summary>
+          <ul class="studio-help-list">
+            <li><strong>Workspace Aktif</strong>: data profil yang sedang terbuka dan Anda edit di Studio saat ini.</li>
+            <li><strong>Muat</strong>: mengambil isi slot Bookmark ini masuk ke Workspace Aktif (data sebelumnya diamankan di tombol <em>Undo Backup Terakhir</em>).</li>
+            <li><strong>Timpa</strong>: memperbarui isi slot Bookmark ini menggunakan data Workspace Aktif saat ini.</li>
+            <li><strong>Ubah Nama</strong>: mengganti nama label slot Bookmark tanpa mengubah isi datanya.</li>
+            <li><strong>Hapus</strong>: menghapus slot Bookmark dari daftar; data yang sedang aktif di Workspace Aktif tetap aman di browser.</li>
+          </ul>
+        </details>
 
         <div id="bm-unsaved-warning" class="draft-recovery-banner bm-unsaved-banner" hidden aria-live="polite">
           <div class="draft-recovery-copy">
@@ -638,61 +934,106 @@
           <i data-lucide="folder-sync" class="section-icon" aria-hidden="true"></i>
           <div>
             <h2 id="backup-modal-title">Backup / Restore .txt &amp; Shareable Link</h2>
-            <p class="pg-modal-subtitle">Export/Import file <code>.txt</code> (import otomatis menjadi Bookmark lokal) serta salin tautan berbagi.</p>
+            <p class="pg-modal-subtitle">Backup (Export) &amp; Restore (Import) file <code>.txt</code> serta buat Shareable Link offline dengan privasi terpisah.</p>
           </div>
         </div>
-        <button type="button" id="backup-modal-close" class="pg-modal-close" data-close-studio-modal="backup" aria-label="Tutup modal backup dan share">&times;</button>
+        <button type="button" id="backup-modal-close" class="pg-modal-close" data-close-studio-modal="backup" aria-label="Tutup modal Backup, Restore dan Shareable Link">&times;</button>
       </div>
       <div class="pg-modal-body studio-modal-stack">
 
         <div class="data-card-box">
-          <h3>Pengaturan Privasi Ekspor &amp; Share Link</h3>
-          <div class="studio-form-grid" style="margin-bottom: 10px;">
-            <label>Mode Ekspor / Tautan Berbagi
-              <select id="export-privacy-mode">
-                <option value="public">Publik / GitHub (profile.txt — buang field tersembunyi &amp; Cover Letter)</option>
-                <option value="full">Backup Lengkap Pribadi (profile-backup-full.txt — semua field)</option>
-              </select>
-            </label>
-            <label class="checkbox-inline">
-              <input type="checkbox" id="share-strip-base64" checked />
-              Buang gambar base64 dari URL Share Link agar tautan tetap ringkas
-            </label>
-          </div>
-          <p id="share-privacy-warning" class="privacy-alert-text" role="note" style="margin-bottom: 0;"></p>
+          <h3>Kapasitas Browser &amp; Sumber Data</h3>
+          <div id="backup-storage-meter" class="storage-quota-card" style="margin-bottom: 10px;" aria-live="polite"></div>
+          <details class="studio-help-guide" style="margin-bottom: 0;">
+            <summary>
+              <span class="guide-summary-badge">Panduan</span>
+              <span class="guide-summary-text">Alur 5 Sumber Data (Server, Workspace Aktif, Bookmark, File .txt, Shareable Link)</span>
+            </summary>
+            <ul class="studio-help-list">
+              <li><strong>Server (./profile.txt)</strong>: data bawaan situs saat pertama dibuka sebelum ada perubahan lokal.</li>
+              <li><strong>Workspace Aktif</strong>: data utama di browser yang menyimpan semua hasil edit terbaru Anda secara otomatis.</li>
+              <li><strong>Bookmark Profil</strong>: hingga 7 slot versi profil di browser yang sama untuk berpindah variasi CV dengan cepat.</li>
+              <li><strong>File Backup / Restore (.txt)</strong>: file eksternal di komputer untuk arsip penuh pribadi, pindah perangkat, atau unggah ke <code>./profile.txt</code> server.</li>
+              <li><strong>Shareable Link (#data=)</strong>: tautan URL terkompresi lokal (bekerja offline) untuk dibagikan langsung tanpa file tambahan.</li>
+            </ul>
+          </details>
         </div>
 
         <div class="data-card-box">
-          <h3>Export &amp; Import File .txt</h3>
-          <p class="setting-hint">
-            Gunakan <strong>Export File .txt</strong> untuk mengunduh cadangan atau file <code>profile.txt</code> GitHub. File yang di-<strong>Import</strong> otomatis tersimpan di penyimpanan lokal dan ditambahkan ke daftar <strong>Bookmark</strong>.
-          </p>
+          <h3>Backup (Export) &amp; Restore (Import) File .txt</h3>
+          <div class="studio-form-grid" style="margin-bottom: 10px;">
+            <label>Mode Privasi File Backup .txt (Tidak Memengaruhi Shareable Link)
+              <select id="export-privacy-mode">
+                <option value="public">Publik / GitHub (profile.txt — tanpa biodata tersembunyi &amp; Cover Letter)</option>
+                <option value="full">Backup Lengkap Pribadi (profile-backup-full.txt — semua data &amp; Cover Letter)</option>
+              </select>
+            </label>
+          </div>
+          <p id="export-privacy-warning" class="privacy-alert-text" role="note" style="margin-bottom: 10px;"></p>
+
           <div class="portability-actions">
             <button type="button" id="btn-export-txt" class="btn-secondary-action">
               <i data-lucide="download" class="ui-icon" aria-hidden="true"></i>
-              <span>Export File .txt</span>
+              <span>Backup ke File .txt (Export)</span>
             </button>
             <label class="btn-primary file-upload-label" id="lbl-import-txt">
               <i data-lucide="upload" class="ui-icon" aria-hidden="true"></i>
-              <span>Import File .txt</span>
+              <span>Pilih File .txt untuk Restore...</span>
               <input type="file" id="input-import-txt" accept=".txt,application/json" hidden />
             </label>
           </div>
+
+          <div id="import-preview-card" class="import-preview-card" hidden aria-live="polite">
+            <div class="import-preview-header">
+              <strong id="import-preview-title">Pratinjau File Restore</strong>
+              <span id="import-preview-filesize" class="slot-counter-badge">0 KB</span>
+            </div>
+            <div id="import-preview-body" class="import-preview-body"></div>
+            <label class="checkbox-inline import-bookmark-opt">
+              <input type="checkbox" id="import-save-bookmark-check" checked />
+              <span id="import-save-bookmark-label">Juga simpan ke slot Bookmark Profil</span>
+            </label>
+            <p class="import-preview-safety-note">
+              Workspace Aktif saat ini akan dicadangkan otomatis ke tombol <em>Undo Backup Terakhir</em> sebelum ditimpa oleh file Restore ini.
+            </p>
+            <div class="import-preview-actions">
+              <button type="button" id="btn-confirm-import-txt" class="btn-primary">
+                <i data-lucide="check" class="ui-icon" aria-hidden="true"></i>
+                <span>Konfirmasi &amp; Restore ke Workspace Aktif</span>
+              </button>
+              <button type="button" id="btn-cancel-import-txt" class="btn-secondary-action">Batal</button>
+            </div>
+          </div>
+
           <div id="backup-process-status" class="process-status-box" hidden aria-live="polite"></div>
         </div>
 
         <div class="data-card-box">
-          <h3>Shareable Link (#data=)</h3>
+          <h3>Shareable Link (#data= — Kompresi Offline)</h3>
           <p class="setting-hint">
-            Tautan selalu diperbarui otomatis sesuai mode privasi di atas. Klik <strong>Copy URL Link</strong> untuk menyalin.
+            Pengaturan privasi Shareable Link berdiri sendiri (default selalu <strong>Publik</strong>) sehingga membuat File Backup Lengkap <code>.txt</code> tidak pernah membocorkan data ke link ini.
           </p>
+          <div class="studio-form-grid" style="margin-bottom: 10px;">
+            <label>Mode Privasi Shareable Link
+              <select id="share-privacy-mode">
+                <option value="public" selected>Publik — Aman Dibagikan (tanpa biodata tersembunyi &amp; Cover Letter)</option>
+                <option value="full">Lengkap — Sertakan Semua Biodata Privat &amp; Cover Letter</option>
+              </select>
+            </label>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="share-strip-base64" checked />
+              Buang gambar base64 dari Shareable Link agar URL tetap ringkas
+            </label>
+          </div>
+          <p id="share-privacy-warning" class="privacy-alert-text" role="note" style="margin-bottom: 10px;"></p>
+
           <div class="share-link-row">
-            <input type="text" id="share-link-output" readonly aria-label="URL Shareable Link" placeholder="Memuat tautan berbagi..." />
+            <input type="text" id="share-link-output" readonly aria-label="URL Shareable Link" placeholder="Memuat Shareable Link..." />
             <button type="button" id="btn-copy-share-link" class="btn-primary">
               <i data-lucide="copy" class="ui-icon" aria-hidden="true"></i>
               <span>Copy URL Link</span>
             </button>
-            <a id="btn-open-share-link" class="btn-secondary-action" href="#" target="_blank" rel="noopener noreferrer" title="Buka tautan berbagi di tab baru">
+            <a id="btn-open-share-link" class="btn-secondary-action" href="#" target="_blank" rel="noopener noreferrer" title="Buka Shareable Link di tab baru">
               <i data-lucide="external-link" class="ui-icon" aria-hidden="true"></i>
               <span>Buka</span>
             </a>
@@ -765,6 +1106,61 @@
     </div>
   </div>
 
+  <!-- POP-UP MODAL 5: PRATINJAU PENUH & EKSPOR PDF A4 RESUME -->
+  <div
+    id="resume-print-modal"
+    class="pg-modal-backdrop print-modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="resume-print-modal-title"
+    hidden
+  >
+    <div
+      id="resume-print-modal-card"
+      class="pg-modal-card print-preview-modal-card"
+      data-mobile-tab="preview"
+    >
+      <div class="pg-modal-header print-modal-header">
+        <div class="pg-modal-title-wrap">
+          <i data-lucide="printer" class="section-icon" aria-hidden="true"></i>
+          <div>
+            <h2 id="resume-print-modal-title">Pratinjau Penuh &amp; Ekspor Resume (PDF / A4)</h2>
+            <p id="resume-print-modal-subtitle" class="pg-modal-subtitle">Semua bagian dan template Resume siap untuk ekspor A4.</p>
+          </div>
+        </div>
+        <button type="button" id="resume-print-modal-close" class="pg-modal-close" aria-label="Tutup pratinjau PDF Resume">&times;</button>
+      </div>
+
+      <div id="resume-print-preview-workspace" class="print-preview-workspace is-full-canvas">
+        <div id="resume-print-preview-scroll" class="print-preview-scroll" data-tab-panel="preview">
+          <div id="resume-print-preview-sheet" class="a4-pages-stack"></div>
+        </div>
+      </div>
+
+      <div class="print-modal-footer-bar">
+        <div class="print-footer-left">
+          <span class="rb-hint" style="margin:0;">Tips: Atur pemisah halaman (Hal. Baru) dari tab Isi &amp; Urutan pada panel kontrol.</span>
+        </div>
+        <div class="print-modal-actions">
+          <button type="button" id="btn-resume-print-modal-cancel" class="btn-secondary-action btn-sm-action">Tutup</button>
+          <button type="button" id="btn-resume-print-modal-execute" class="btn-secondary-action btn-sm-action" title="Buka dialog cetak browser bawaan">
+            <i data-lucide="printer" class="ui-icon" aria-hidden="true"></i>
+            <span>Cetak Browser</span>
+          </button>
+          <button type="button" id="btn-resume-print-modal-download-pdf" class="btn-primary btn-sm-action">
+            <i data-lucide="download" class="ui-icon" aria-hidden="true"></i>
+            <span>Unduh PDF (A4)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Kontainer Cetak A4 Khusus Resume (tanpa header/footer URL browser) -->
+  <div id="resume-print-sheet" class="profile-print-only-sheet print-sheet-surface" aria-hidden="true"></div>
+  <!-- Kontainer Cetak A4 Khusus Cover Letter -->
+  <div id="cl-print-sheet" class="profile-print-only-sheet print-sheet-surface" aria-hidden="true"></div>
+
   <!-- Toast / Notifikasi Non-Blocking -->
   <div id="app-toast" class="app-toast" role="status" aria-live="polite" hidden></div>
 
@@ -779,5 +1175,7 @@
 
   <script src="./app.js" defer></script>
   <script src="./script.js" defer></script>
+  <script src="./resume.js" defer></script>
+  <script src="./cover-letter.js" defer></script>
 </body>
 </html>
