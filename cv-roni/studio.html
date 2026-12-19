@@ -12,6 +12,34 @@
   <script src="./vendor/lz-string.min.js" defer></script>
   <script src="./vendor/lucide.min.js" defer></script>
   <script src="./assets/fonts/fonts-manifest.js" defer></script>
+  <style>
+  <!-- penambahan hanya untuk brand -->
+    #cv-brand {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    #cv-brand[data-ghost]::after {
+      content: "— " attr(data-ghost);
+      margin-left: 8px;
+      font-size: 0.75em;
+      font-weight: 400;
+      opacity: 0;
+      transform: translateX(-8px);
+      filter: blur(2px);
+      transition: opacity 0.35s ease, transform 0.35s ease, filter 0.35s ease;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    #cv-brand[data-ghost]:hover::after,
+    #cv-brand[data-ghost]:focus-visible::after {
+      opacity: 0.45;
+      transform: translateX(0);
+      filter: blur(0);
+    }
+  </style>
 </head>
 <body data-page="studio">
 
@@ -43,7 +71,8 @@
   <!-- Navigasi Utama + Tombol Pop-up Bookmark & Backup/Share -->
   <nav class="nav-desktop" aria-label="Navigasi Studio">
     <div class="nav-container">
-      <a href="index.html" class="logo" id="nav-brand">Profile.</a>
+      <!-- Biarkan/ganti sesuai kebutuhan; id baru agar tidak ditimpa fungsi lama -->
+    <a href="index.html" class="logo" id="cv-brand">Curriculum Vitae</a>
       <div class="nav-right-group">
         <ul class="nav-links" id="desktop-nav-links">
           <li><a href="https://aturkata.my.id/">Aturkata</a></li>
@@ -1168,13 +1197,38 @@
     <p id="footer-text">Portable Profile, Resume &amp; Cover Letter Builder</p>
     <p class="footer-links">
       <a href="https://aturkata.my.id/">Aturkata</a> &bull;
-      <a href="./profile.txt" download="profile.txt">Profile.tabxt</a>
+      <a href="./profile.txt" download="profile.txt">Profile.Txt</a>
     </p>
   </footer>
+<!-- Penambahan Brand -->
+	<script>
+    (() => {
+      const brandEl = document.getElementById("cv-brand");
+      if (!brandEl) return;
 
+      brandEl.textContent = "Curriculum Vitae";
+
+      let ghostName = "";
+      try {
+        const raw = localStorage.getItem("portable_profile_state") || localStorage.getItem("state");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const bio = parsed?.profile?.bio?.data || parsed?.bio || {};
+          ghostName = String(bio.nickName || bio.fullName || "").trim();
+        }
+      } catch (_) {}
+
+      if (ghostName && ghostName !== "Nama Lengkap Anda") {
+        brandEl.dataset.ghost = ghostName;
+      } else {
+        brandEl.removeAttribute("data-ghost");
+      }
+    })();
+  </script>
   <script src="./app.js" defer></script>
   <script src="./script.js" defer></script>
   <script src="./resume.js" defer></script>
   <script src="./cover-letter.js" defer></script>
+  
 </body>
 </html>
