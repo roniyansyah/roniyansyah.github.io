@@ -1092,9 +1092,17 @@
     }
 
     if (footerEl) {
-      const year = new Date().getFullYear();
-      footerEl.textContent = `© ${year} ${bio.fullName || "Portable Profile"} • Portable Profile, Resume & Cover Letter Builder`;
-    }
+	  const year = new Date().getFullYear();
+	  const owner = bio.fullName || "Portable Profile";
+
+	  const line1 = document.createElement("span");
+	  line1.textContent = `© ${year} ${owner}`;
+
+	  const line2 = document.createElement("span");
+	  line2.textContent = "Profile, Resume & Cover Letter";
+
+	  footerEl.replaceChildren(line1, document.createElement("br"), line2);
+	}
   }
 
   function renderWhatsAppFab(state) {
